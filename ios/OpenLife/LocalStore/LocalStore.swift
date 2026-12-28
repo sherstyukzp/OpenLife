@@ -7,8 +7,8 @@ import Observation
 final class LocalStore {
     let db: SQLiteDatabase
     private(set) var tasks: [LocalTask] = []
-    private(set) var folders: [LocalFolder] = []
-    private(set) var channels: [LocalChannel] = []
+    var folders: [LocalFolder] = []
+    var channels: [LocalChannel] = []
 
     init(path: String? = nil) throws {
         let file = path ?? Self.defaultPath()
