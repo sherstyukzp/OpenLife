@@ -8,12 +8,7 @@ struct RootView: View {
 
     var body: some View {
         if session.hasEnteredApp {
-            TabView {
-                TaskListView(store: store, session: session, sync: sync)
-                    .tabItem { Label("Задачі", systemImage: "checklist") }
-                SettingsView(session: session, llm: llm, sync: sync, store: store)
-                    .tabItem { Label("Налаштування", systemImage: "gear") }
-            }
+            AppShellView(session: session, store: store, llm: llm, sync: sync)
         } else {
             ConnectView(session: session, onConnected: {})
         }

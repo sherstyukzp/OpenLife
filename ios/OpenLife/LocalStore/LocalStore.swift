@@ -5,8 +5,10 @@ import Observation
 @MainActor
 @Observable
 final class LocalStore {
-    private let db: SQLiteDatabase
+    let db: SQLiteDatabase
     private(set) var tasks: [LocalTask] = []
+    private(set) var folders: [LocalFolder] = []
+    private(set) var channels: [LocalChannel] = []
 
     init(path: String? = nil) throws {
         let file = path ?? Self.defaultPath()
@@ -16,6 +18,7 @@ final class LocalStore {
         )
         db = try SQLiteDatabase(path: file)
         try Self.migrate(db)
+        try ensureInbox()
         try reload()
     }
 
@@ -78,6 +81,7 @@ final class LocalStore {
                 syncStatus: status
             )
         }
+        try reloadWorkspace()
     }
 
     /// Writes locally and enqueues a mutation. Does not wait for the network.
@@ -399,6 +403,22 @@ final class LocalStore {
                 value TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS pending_mutations_status ON pending_mutations (status);
+            CREATE TABLE IF NOT EXISTS folders (
+                client_id TEXT PRIMARY KEY NOT NULL,
+                name TEXT NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                is_expanded INTEGER NOT NULL DEFAULT 1
+            );
+            CREATE TABLE IF NOT EXISTS channels (
+                client_id TEXT PRIMARY KEY NOT NULL,
+                name TEXT NOT NULL,
+                summary TEXT,
+                tint TEXT NOT NULL DEFAULT 'green',
+                symbol TEXT NOT NULL DEFAULT 'check',
+                folder_client_id TEXT,
+                is_inbox INTEGER NOT NULL DEFAULT 0,
+                sort_order INTEGER NOT NULL DEFAULT 0
+            );
             """
         )
     }
@@ -406,11 +426,17 @@ final class LocalStore {
 
 enum StoreError: Error, LocalizedError {
     case emptyTitle
+    case emptyChannelName
+    case emptyFolderName
 
     var errorDescription: String? {
         switch self {
         case .emptyTitle:
             return "Назва задачі порожня"
+        case .emptyChannelName:
+            return "Назва каналу порожня"
+        case .emptyFolderName:
+            return "Назва теки порожня"
         }
     }
 }

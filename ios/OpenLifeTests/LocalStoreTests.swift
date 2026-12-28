@@ -27,6 +27,45 @@ final class LocalStoreTests: XCTestCase {
         XCTAssertTrue(store.tasks.isEmpty)
     }
 
+    func testInboxChannelExistsWithoutNetwork() throws {
+        let store = try LocalStore.inMemory()
+        XCTAssertEqual(store.inbox?.name, "Усе")
+        XCTAssertEqual(store.inbox?.clientId, InboxChannel.clientId)
+        XCTAssertTrue(store.inbox?.isInbox == true)
+    }
+
+    func testSeededWorkspaceHasFolderOfChannels() throws {
+        let store = try LocalStore.inMemory()
+        try store.seedDemoWorkspace()
+
+        XCTAssertEqual(store.inbox?.name, "Усе")
+        let projects = store.folders.first { $0.name == "Проєкти" }
+        XCTAssertNotNil(projects)
+        XCTAssertTrue(projects?.isExpanded == true)
+        let names = store.channels(in: projects!.clientId).map(\.name)
+        XCTAssertTrue(names.contains("tacticmap-ua"))
+        XCTAssertTrue(names.contains("english"))
+        XCTAssertGreaterThanOrEqual(names.count, 2)
+
+        let life = store.folders.first { $0.name == "Сфери життя" }
+        XCTAssertEqual(life?.isExpanded, false)
+        XCTAssertEqual(store.channels(in: life!.clientId).count, 1)
+    }
+
+    func testCreateChannelInNewFolder() throws {
+        let store = try LocalStore.inMemory()
+        let folder = try store.createFolder(name: "Робота")
+        let channel = try store.createChannel(
+            name: "openlife",
+            summary: "Домашній LAN",
+            folderClientId: folder.clientId,
+            tint: .blue,
+            symbol: .bolt
+        )
+        XCTAssertEqual(channel.name, "openlife")
+        XCTAssertEqual(store.channels(in: folder.clientId).map(\.name), ["openlife"])
+    }
+
     func testAcceptedMutationClearsPendingBadge() throws {
         let store = try LocalStore.inMemory()
         _ = try store.createTask(title: "Inbox")

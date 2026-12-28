@@ -27,6 +27,7 @@ struct OpenLifeApp: App {
         let args = ProcessInfo.processInfo.arguments
         if args.contains("--ui-testing-offline") {
             session.enterOfflineMode()
+            try? store.seedDemoWorkspace()
         }
     }
 }

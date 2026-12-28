@@ -4,6 +4,8 @@ struct TaskListView: View {
     @Bindable var store: LocalStore
     @Bindable var session: SessionStore
     @Bindable var sync: SyncEngine
+    var title: String = InboxChannel.name
+    var onOpenDrawer: () -> Void = {}
     @State private var draft = ""
     @State private var showingComposer = false
     @State private var errorText: String?
@@ -49,10 +51,20 @@ struct TaskListView: View {
                     )
                 }
             }
-            .navigationTitle("Задачі")
+            .scrollContentBackground(.hidden)
+            .background(Color(red: 0.07, green: 0.07, blue: 0.07))
+            .navigationTitle(title)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    connectionChip
+                    HStack(spacing: 10) {
+                        Button(action: onOpenDrawer) {
+                            Image(systemName: "line.3.horizontal")
+                                .font(.body.weight(.semibold))
+                        }
+                        .accessibilityIdentifier("openDrawer")
+                        .accessibilityLabel("Меню")
+                        connectionChip
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {

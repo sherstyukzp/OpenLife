@@ -6,6 +6,7 @@ Open `ios/OpenLife.xcodeproj` in Xcode 16+ (iOS 17). Bundle id `com.ukropsoft.Op
 
 ## What this client does
 
+- **Duet-style drawer.** Top-left menu opens the sidebar. Default chat is **Усе**. Extra workspaces are channels (they look like projects) grouped in folders.
 - **Offline-first tasks.** Creating a task writes `tasks` + `pending_mutations` immediately. The UI does not wait for the network.
 - **Pairing.** Register the first admin, log in, or complete a pairing code on `/v1/auth/pair/complete`. JWT and `device_id` live in Keychain.
 - **Sync.** One engine for LAN (`http://openlife.local:8787`) and Tailscale MagicDNS. Push the mutation queue, then pull. Unreachable host → queue stays, UI stays usable.
