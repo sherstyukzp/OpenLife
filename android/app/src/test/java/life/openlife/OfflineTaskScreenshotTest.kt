@@ -41,7 +41,7 @@ class OfflineTaskScreenshotTest {
                         signedIn = false,
                     ),
                     onDraftChange = {},
-                    onAdd = {},
+                    onSend = {},
                     onToggle = {},
                     onSync = {},
                 )

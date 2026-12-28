@@ -153,6 +153,9 @@ interface ChannelDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(channel: ChannelEntity)
+
+    @Query("DELETE FROM channels WHERE id = :id AND isDefault = 0")
+    suspend fun delete(id: String)
 }
 
 @Database(

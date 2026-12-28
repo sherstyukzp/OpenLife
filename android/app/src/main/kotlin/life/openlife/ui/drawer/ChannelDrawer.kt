@@ -1,8 +1,10 @@
 package life.openlife.ui.drawer
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,12 +25,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +72,8 @@ fun ChannelDrawerSheet(
     onToggleFolder: (String) -> Unit,
     onNewChannel: () -> Unit,
     onNewChannelInFolder: (String) -> Unit,
+    onEditChannel: (ChannelItem) -> Unit = {},
+    onSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     ModalDrawerSheet(
@@ -79,6 +91,8 @@ fun ChannelDrawerSheet(
             onToggleFolder = onToggleFolder,
             onNewChannel = onNewChannel,
             onNewChannelInFolder = onNewChannelInFolder,
+            onEditChannel = onEditChannel,
+            onSettings = onSettings,
         )
     }
 }
@@ -90,6 +104,8 @@ fun ChannelDrawerContent(
     onToggleFolder: (String) -> Unit,
     onNewChannel: () -> Unit,
     onNewChannelInFolder: (String) -> Unit,
+    onEditChannel: (ChannelItem) -> Unit = {},
+    onSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -99,7 +115,7 @@ fun ChannelDrawerContent(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 20.dp),
     ) {
-        DrawerHeader()
+        DrawerHeader(onSettings = onSettings)
         Spacer(Modifier.height(12.dp))
         HorizontalDivider(color = DrawerHairline)
         Spacer(Modifier.height(16.dp))
@@ -116,6 +132,7 @@ fun ChannelDrawerContent(
                 onToggle = { onToggleFolder(folder.id) },
                 onSelectChannel = onSelectChannel,
                 onNewChannel = { onNewChannelInFolder(folder.id) },
+                onEditChannel = onEditChannel,
             )
             Spacer(Modifier.height(8.dp))
         }
@@ -125,7 +142,7 @@ fun ChannelDrawerContent(
 }
 
 @Composable
-private fun DrawerHeader() {
+private fun DrawerHeader(onSettings: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
@@ -147,7 +164,18 @@ private fun DrawerHeader() {
             color = DrawerOn,
             fontWeight = FontWeight.SemiBold,
             fontSize = 22.sp,
+            modifier = Modifier.weight(1f),
         )
+        IconButton(
+            onClick = onSettings,
+            modifier = Modifier.testTag("open_settings"),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Settings,
+                contentDescription = "Налаштування",
+                tint = DrawerMuted,
+            )
+        }
     }
 }
 
@@ -200,6 +228,7 @@ private fun FolderRow(
     onToggle: () -> Unit,
     onSelectChannel: (String) -> Unit,
     onNewChannel: () -> Unit,
+    onEditChannel: (ChannelItem) -> Unit,
 ) {
     Column {
         Row(
@@ -261,26 +290,33 @@ private fun FolderRow(
                     channel = channel,
                     selected = selectedChannelId == channel.id,
                     onClick = { onSelectChannel(channel.id) },
+                    onEdit = { onEditChannel(channel) },
                 )
             }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NestedChannelRow(
     channel: ChannelItem,
     selected: Boolean,
     onClick: () -> Unit,
+    onEdit: () -> Unit,
 ) {
+    var menuOpen by remember(channel.id) { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(if (selected) DrawerSelected else Color.Transparent)
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = { menuOpen = true },
+            )
             .testTag("channel_${channel.id}")
-            .padding(end = 8.dp),
+            .padding(end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ConnectorMark(Modifier.size(width = 28.dp, height = 48.dp))
@@ -312,6 +348,42 @@ private fun NestedChannelRow(
                     fontSize = 13.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Box {
+            IconButton(
+                onClick = { menuOpen = true },
+                modifier = Modifier
+                    .size(32.dp)
+                    .testTag("channel_menu_${channel.id}"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.MoreVert,
+                    contentDescription = "Дії з каналом",
+                    tint = DrawerMuted,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            DropdownMenu(
+                expanded = menuOpen,
+                onDismissRequest = { menuOpen = false },
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Редагувати") },
+                    onClick = {
+                        menuOpen = false
+                        onEdit()
+                    },
+                    modifier = Modifier.testTag("edit_channel_${channel.id}"),
+                )
+                DropdownMenuItem(
+                    text = { Text("Видалити") },
+                    onClick = {
+                        menuOpen = false
+                        onEdit()
+                    },
+                    modifier = Modifier.testTag("delete_channel_${channel.id}"),
                 )
             }
         }
