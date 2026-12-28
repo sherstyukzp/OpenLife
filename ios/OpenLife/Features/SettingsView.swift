@@ -1,0 +1,146 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @Bindable var session: SessionStore
+    @Bindable var llm: LLMSettingsStore
+    @Bindable var sync: SyncEngine
+    @Bindable var store: LocalStore
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                hostSection
+                syncSection
+                llmSection
+                ownProviderSection
+                accountSection
+            }
+            .navigationTitle("Налаштування")
+            .task {
+                await sync.probe(session: session)
+                await llm.refreshLanConfig(baseURL: sync.lastHost, token: session.accessToken)
+            }
+        }
+    }
+
+    private var hostSection: some View {
+        Section("Хост") {
+            TextField("LAN URL", text: $session.lanURL)
+                .textInputAutocapitalization(.never)
+                .keyboardType(.URL)
+            TextField("Tailscale URL", text: $session.tailscaleURL)
+                .textInputAutocapitalization(.never)
+                .keyboardType(.URL)
+            Button("Зберегти URL") { session.saveHosts() }
+        }
+    }
+
+    private var syncSection: some View {
+        Section("Синхронізація") {
+            LabeledContent("Черга") {
+                Text("\(pendingCount) мутацій")
+            }
+            if let message = sync.lastMessage {
+                Text(message).font(.footnote).foregroundStyle(.secondary)
+            }
+            Button(sync.isSyncing ? "Синхронізація…" : "Синхронізувати") {
+                Task { await sync.syncNow(store: store, session: session) }
+            }
+            .disabled(sync.isSyncing)
+        }
+    }
+
+    /// TacticMap-style picker: one explicit mode, no autofailover, MCP is not an option.
+    private var llmSection: some View {
+        Section {
+            Picker("Режим", selection: modeBinding) {
+                ForEach(InferenceMode.allCases) { mode in
+                    Label(mode.title, systemImage: mode.systemImage).tag(mode)
+                }
+            }
+            .pickerStyle(.inline)
+            .accessibilityIdentifier("llmModePicker")
+            Text(llm.mode.subtitle)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            if llm.mode == .lanSidecar {
+                LabeledContent("Sidecar") {
+                    Text(lanSidecarLabel)
+                }
+            }
+            if let error = llm.lastError {
+                Text(error).font(.footnote).foregroundStyle(.red)
+            }
+        } header: {
+            Text("Модель")
+        } footer: {
+            Text("Режим обираєте ви. Немає автоперемикання, якщо LAN чи вендор недоступні. MCP не є пунктом пікера.")
+        }
+    }
+
+    private var ownProviderSection: some View {
+        Group {
+            if llm.mode == .ownProvider {
+                Section("Власний провайдер") {
+                    Picker("Вендор", selection: kindBinding) {
+                        ForEach(OwnProviderKind.allCases) { kind in
+                            Text(kind.title).tag(kind)
+                        }
+                    }
+                    TextField("Base URL", text: $llm.ownBaseURL)
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.URL)
+                        .autocorrectionDisabled()
+                    TextField("Модель", text: $llm.ownModel)
+                        .textInputAutocapitalization(.never)
+                    SecureField(llm.ownKind.keyPlaceholder, text: $llm.keyDraft)
+                    if llm.hasOwnKey {
+                        Text("Ключ збережено в Keychain").font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Button("Зберегти ключ") { llm.saveOwnProvider() }
+                    if llm.hasOwnKey {
+                        Button("Видалити ключ", role: .destructive) { llm.removeOwnKey() }
+                    }
+                }
+            }
+        }
+    }
+
+    private var accountSection: some View {
+        Section("Сесія") {
+            LabeledContent("Пристрій") {
+                Text(session.deviceId.prefix(8) + "…")
+                    .font(.caption.monospaced())
+            }
+            if session.isPaired {
+                Button("Вийти", role: .destructive) { session.signOut() }
+            }
+        }
+    }
+
+    private var pendingCount: Int {
+        (try? store.pendingCount()) ?? 0
+    }
+
+    private var lanSidecarLabel: String {
+        switch llm.lanConfigEnabled {
+        case true: return "живий"
+        case false: return "недоступний"
+        case nil: return "не перевірено"
+        }
+    }
+
+    private var modeBinding: Binding<InferenceMode> {
+        Binding(
+            get: { llm.mode },
+            set: { llm.setMode($0) }
+        )
+    }
+
+    private var kindBinding: Binding<OwnProviderKind> {
+        Binding(
+            get: { llm.ownKind },
+            set: { llm.setOwnKind($0) }
+        )
+    }
+}
