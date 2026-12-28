@@ -142,6 +142,7 @@ fn human_row(v: &Value) -> String {
         .get("title")
         .or_else(|| v.get("name"))
         .or_else(|| v.get("email"))
+        .or_else(|| v.get("note"))
         .and_then(Value::as_str)
         .unwrap_or("");
     format!("{id}\t{title}")

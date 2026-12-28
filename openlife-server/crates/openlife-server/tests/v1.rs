@@ -117,6 +117,25 @@ async fn register_then_task_then_finance_balance() {
         .clone()
         .oneshot(
             axum::http::Request::builder()
+                .method("POST")
+                .uri("/v1/habits")
+                .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {access}"))
+                .body(axum::body::Body::from(
+                    json!({"name":"Proof habit"}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+    let habit = json_body(res).await;
+    assert_eq!(habit["name"], "Proof habit");
+
+    let res = app
+        .clone()
+        .oneshot(
+            axum::http::Request::builder()
                 .uri("/v1/finance/books")
                 .header("authorization", format!("Bearer {access}"))
                 .body(axum::body::Body::empty())

@@ -126,7 +126,7 @@ async fn create(
           name, icon_name, color_name, notes, frequency_type, frequency_days, frequency_month_days, frequency_interval,
           goal_enabled, goal_count, goal_unit, end_condition, end_date, end_streak, end_total_completions, end_total_sum,
           start_date, reminder_time, is_favorite, sort_order, project_client_id, goal_client_id)
-         VALUES (?, ?, ?, ?, ?, 0, NULL, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, 0, NULL, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(new_id())
     .bind(&client_id)
