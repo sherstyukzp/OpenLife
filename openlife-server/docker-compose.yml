@@ -1,0 +1,16 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8787:8787"
+    env_file:
+      - .env
+    environment:
+      DATA_DIR: /data
+      BIND_ADDR: 0.0.0.0:8787
+    volumes:
+      - openlife-data:/data
+    restart: unless-stopped
+
+volumes:
+  openlife-data: {}

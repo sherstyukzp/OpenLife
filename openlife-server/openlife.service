@@ -1,0 +1,14 @@
+[Unit]
+Description=OpenLife LAN backend
+After=network.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/openlife.env
+WorkingDirectory=/var/lib/openlife
+ExecStart=/usr/local/bin/openlife-server
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
