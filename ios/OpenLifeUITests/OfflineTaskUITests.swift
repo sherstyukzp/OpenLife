@@ -25,6 +25,6 @@ final class OfflineTaskUITests: XCTestCase {
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "offline-task-in-local-list"
         screenshot.lifetime = .keepAlways
-        add(screenshot)
+        self.add(screenshot)
     }
 }

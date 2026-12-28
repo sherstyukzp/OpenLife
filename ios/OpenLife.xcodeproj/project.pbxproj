@@ -32,6 +32,9 @@
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		0A1F3E400000000000000001 /* OpenLife */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				0A1F3E410000000000000001 /* Exceptions for "OpenLife" folder in "OpenLife" target */,
+			);
 			path = OpenLife;
 			sourceTree = "<group>";
 		};
@@ -46,6 +49,16 @@
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		0A1F3E410000000000000001 /* Exceptions for "OpenLife" folder in "OpenLife" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 0A1F3E3D0000000000000001 /* OpenLife */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		0A1F3E3B0000000000000001 /* Frameworks */ = {
