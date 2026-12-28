@@ -23,6 +23,7 @@ data class ChannelItem(
     val description: String?,
     val icon: ChannelIcon,
     val isDefault: Boolean = false,
+    val folderId: String? = null,
 )
 
 data class FolderItem(

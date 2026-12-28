@@ -19,6 +19,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -38,6 +39,7 @@ fun ConnectScreen(
         onEmail = vm::setEmail,
         onPassword = vm::setPassword,
         onPairCode = vm::setPairCode,
+        onInviteCode = vm::setInviteCode,
         onDeviceName = vm::setDeviceName,
         onProbe = vm::probe,
         onRegister = vm::register,
@@ -58,6 +60,7 @@ fun ConnectScreen(
     onEmail: (String) -> Unit,
     onPassword: (String) -> Unit,
     onPairCode: (String) -> Unit,
+    onInviteCode: (String) -> Unit,
     onDeviceName: (String) -> Unit,
     onProbe: () -> Unit,
     onRegister: () -> Unit,
@@ -140,6 +143,20 @@ fun ConnectScreen(
                     label = { Text("Пароль") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
+                )
+                OutlinedTextField(
+                    value = state.inviteCode,
+                    onValueChange = onInviteCode,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("invite_code"),
+                    label = { Text("Код запрошення") },
+                    placeholder = { Text("Лише для наступних користувачів") },
+                    singleLine = true,
+                )
+                Text(
+                    "Перший адміністратор реєструється без коду. Наступні — з invite від адміна.",
+                    style = MaterialTheme.typography.bodySmall,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = onRegister, enabled = !state.busy, modifier = Modifier.weight(1f)) {

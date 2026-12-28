@@ -46,6 +46,8 @@ fun ChannelDrawerOpenPreview(
                 onToggleFolder = {},
                 onNewChannel = {},
                 onNewChannelInFolder = {},
+                onEditChannel = {},
+                onSettings = {},
                 modifier = Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(0.86f)

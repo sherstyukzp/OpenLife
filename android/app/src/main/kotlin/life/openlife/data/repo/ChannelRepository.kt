@@ -74,18 +74,7 @@ class ChannelRepository(
     ): String {
         val trimmedName = name.trim()
         require(trimmedName.isNotEmpty()) { "channel name" }
-        val trimmedFolder = folderName.trim().ifEmpty { DEFAULT_FOLDER_NAME }
-        val existing = folderDao.listAll()
-        val folder = existing.find { it.name.equals(trimmedFolder, ignoreCase = true) }
-            ?: ChannelFolderEntity(
-                id = UUID.randomUUID().toString(),
-                name = trimmedFolder,
-                expanded = true,
-                sortOrder = (existing.maxOfOrNull { it.sortOrder } ?: 0) + 1,
-            ).also { folderDao.upsert(it) }
-        if (!folder.expanded) {
-            folderDao.upsert(folder.copy(expanded = true))
-        }
+        val folder = resolveFolder(folderName)
         val id = UUID.randomUUID().toString()
         val sort = channelDao.countInFolder(folder.id)
         channelDao.upsert(
@@ -101,6 +90,51 @@ class ChannelRepository(
         )
         selectedId.value = id
         return id
+    }
+
+    suspend fun updateChannel(
+        id: String,
+        name: String,
+        folderName: String = DEFAULT_FOLDER_NAME,
+        description: String? = null,
+    ) {
+        val channel = channelDao.get(id) ?: return
+        if (channel.isDefault) return
+        val trimmedName = name.trim()
+        require(trimmedName.isNotEmpty()) { "channel name" }
+        val folder = resolveFolder(folderName)
+        channelDao.upsert(
+            channel.copy(
+                name = trimmedName,
+                description = description?.trim()?.ifEmpty { null },
+                folderId = folder.id,
+            ),
+        )
+    }
+
+    suspend fun deleteChannel(id: String) {
+        val channel = channelDao.get(id) ?: return
+        if (channel.isDefault) return
+        channelDao.delete(id)
+        if (selectedId.value == id) {
+            selectedId.value = channelDao.getDefault()?.id ?: DEFAULT_CHANNEL_ID
+        }
+    }
+
+    private suspend fun resolveFolder(folderName: String): ChannelFolderEntity {
+        val trimmedFolder = folderName.trim().ifEmpty { DEFAULT_FOLDER_NAME }
+        val existing = folderDao.listAll()
+        val folder = existing.find { it.name.equals(trimmedFolder, ignoreCase = true) }
+            ?: ChannelFolderEntity(
+                id = UUID.randomUUID().toString(),
+                name = trimmedFolder,
+                expanded = true,
+                sortOrder = (existing.maxOfOrNull { it.sortOrder } ?: 0) + 1,
+            ).also { folderDao.upsert(it) }
+        if (!folder.expanded) {
+            folderDao.upsert(folder.copy(expanded = true))
+        }
+        return folderDao.get(folder.id) ?: folder
     }
 }
 
@@ -118,4 +152,5 @@ private fun ChannelEntity.toItem() = ChannelItem(
     description = description,
     icon = parseChannelIcon(icon),
     isDefault = isDefault,
+    folderId = folderId,
 )

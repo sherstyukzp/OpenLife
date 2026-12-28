@@ -12,8 +12,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -24,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -38,6 +43,7 @@ import life.openlife.ui.drawer.OpenDrawerButton
 fun SettingsScreen(
     vm: SettingsViewModel,
     onOpenDrawer: () -> Unit,
+    onClose: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val state by vm.ui.collectAsStateWithLifecycle()
@@ -48,6 +54,7 @@ fun SettingsScreen(
         onApiKey = vm::setApiKey,
         onBaseUrl = vm::setBaseUrl,
         onOpenDrawer = onOpenDrawer,
+        onClose = onClose,
         modifier = modifier,
     )
 }
@@ -61,6 +68,7 @@ fun SettingsScreen(
     onApiKey: (String) -> Unit,
     onBaseUrl: (String) -> Unit,
     onOpenDrawer: () -> Unit = {},
+    onClose: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -69,8 +77,19 @@ fun SettingsScreen(
     ) {
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text("Асистент") },
-            navigationIcon = { OpenDrawerButton(onClick = onOpenDrawer) },
+            title = { Text("Налаштування") },
+            navigationIcon = {
+                if (onClose != null) {
+                    IconButton(
+                        onClick = onClose,
+                        modifier = Modifier.testTag("close_settings"),
+                    ) {
+                        Icon(Icons.Outlined.Close, contentDescription = "Закрити")
+                    }
+                } else {
+                    OpenDrawerButton(onClick = onOpenDrawer)
+                }
+            },
         )
         Column(
             modifier = Modifier

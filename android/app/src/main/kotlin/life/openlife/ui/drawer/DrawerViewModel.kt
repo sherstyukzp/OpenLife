@@ -44,6 +44,23 @@ class DrawerViewModel(
         }
     }
 
+    fun updateChannel(id: String, name: String, folderName: String, description: String?) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            channels.updateChannel(
+                id = id,
+                name = trimmed,
+                folderName = folderName.trim().ifEmpty { DEFAULT_FOLDER_NAME },
+                description = description,
+            )
+        }
+    }
+
+    fun deleteChannel(id: String) {
+        viewModelScope.launch { channels.deleteChannel(id) }
+    }
+
     companion object {
         fun factory(container: AppContainer): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {

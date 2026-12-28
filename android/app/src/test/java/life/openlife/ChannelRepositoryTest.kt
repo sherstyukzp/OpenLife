@@ -41,6 +41,32 @@ class ChannelRepositoryTest {
         assertEquals(listOf("дім", "робота"), state.folders.single().channels.map { it.name })
         assertEquals(DEFAULT_CHANNEL_NAME, state.defaultChannel.name)
     }
+
+    @Test
+    fun updateAndDeleteChannel() = runTest {
+        val repo = ChannelRepository(FakeChannelFolderDao(), FakeChannelDao())
+        repo.ensureDefaults()
+        val id = repo.createChannel(name = "дім", folderName = "Проєкти")
+        repo.updateChannel(id, name = "хата", folderName = "Проєкти", description = "особисте")
+        var state = repo.observeDrawer().first()
+        val updated = state.folders.single().channels.single()
+        assertEquals("хата", updated.name)
+        assertEquals("особисте", updated.description)
+        repo.deleteChannel(id)
+        state = repo.observeDrawer().first()
+        assertTrue(state.folders.single().channels.isEmpty())
+        assertEquals(DEFAULT_CHANNEL_ID, state.selectedChannelId)
+    }
+
+    @Test
+    fun cannotDeleteDefaultChannel() = runTest {
+        val repo = ChannelRepository(FakeChannelFolderDao(), FakeChannelDao())
+        repo.ensureDefaults()
+        repo.deleteChannel(DEFAULT_CHANNEL_ID)
+        val state = repo.observeDrawer().first()
+        assertEquals(DEFAULT_CHANNEL_NAME, state.defaultChannel.name)
+        assertEquals(DEFAULT_CHANNEL_ID, state.selectedChannelId)
+    }
 }
 
 private class FakeChannelFolderDao : ChannelFolderDao {
@@ -75,5 +101,11 @@ private class FakeChannelDao : ChannelDao {
 
     override suspend fun upsert(channel: ChannelEntity) {
         rows.value = rows.value + (channel.id to channel)
+    }
+
+    override suspend fun delete(id: String) {
+        val current = rows.value[id] ?: return
+        if (current.isDefault) return
+        rows.value = rows.value - id
     }
 }
