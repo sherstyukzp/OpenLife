@@ -1,17 +1,7 @@
 package life.openlife.ui
 
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Checklist
-import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
@@ -39,14 +28,24 @@ import life.openlife.ui.tasks.TasksScreen
 import life.openlife.ui.tasks.TasksViewModel
 
 enum class Dest {
-    Tasks,
-    Connect,
-    Assistant,
+    Chat,
+    Settings,
 }
 
 @Composable
 fun OpenLifeRoot(container: AppContainer) {
-    var dest by rememberSaveable { mutableStateOf(Dest.Tasks) }
+    val session by container.session.session.collectAsStateWithLifecycle()
+    if (!session.signedIn) {
+        val vm: ConnectViewModel = viewModel(factory = ConnectViewModel.factory(container))
+        ConnectScreen(vm = vm)
+        return
+    }
+    SignedInApp(container)
+}
+
+@Composable
+private fun SignedInApp(container: AppContainer) {
+    var dest by rememberSaveable { mutableStateOf(Dest.Chat) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val drawerVm: DrawerViewModel = viewModel(factory = DrawerViewModel.factory(container))
@@ -69,7 +68,7 @@ fun OpenLifeRoot(container: AppContainer) {
                 state = drawerUi,
                 onSelectChannel = { id ->
                     drawerVm.selectChannel(id)
-                    dest = Dest.Tasks
+                    dest = Dest.Chat
                     scope.launch { drawerState.close() }
                 },
                 onToggleFolder = drawerVm::toggleFolder,
@@ -85,71 +84,37 @@ fun OpenLifeRoot(container: AppContainer) {
                     editingChannelId = channel.id
                 },
                 onSettings = {
-                    dest = Dest.Assistant
+                    dest = Dest.Settings
                     scope.launch { drawerState.close() }
                 },
             )
         },
     ) {
-        Scaffold(
-            bottomBar = {
-                NavigationBar {
-                    NavigationBarItem(
-                        selected = dest == Dest.Tasks,
-                        onClick = { dest = Dest.Tasks },
-                        icon = { Icon(Icons.Outlined.Checklist, contentDescription = null) },
-                        label = { Text("Чат") },
+        when (dest) {
+            Dest.Chat -> {
+                val inbox = drawerUi.selectedChannelId == drawerUi.defaultChannel.id ||
+                    drawerUi.selectedChannelId == DEFAULT_CHANNEL_ID
+                if (inbox || selected == null) {
+                    val vm: TasksViewModel = viewModel(
+                        factory = TasksViewModel.factory(container),
                     )
-                    NavigationBarItem(
-                        selected = dest == Dest.Connect,
-                        onClick = { dest = Dest.Connect },
-                        icon = { Icon(Icons.Outlined.Link, contentDescription = null) },
-                        label = { Text("Дім") },
-                    )
-                    NavigationBarItem(
-                        selected = dest == Dest.Assistant,
-                        onClick = { dest = Dest.Assistant },
-                        icon = { Icon(Icons.Outlined.SmartToy, contentDescription = null) },
-                        label = { Text("Налаштування") },
-                    )
-                }
-            },
-        ) { padding ->
-            val modifier = Modifier.padding(padding)
-            when (dest) {
-                Dest.Tasks -> {
-                    val inbox = drawerUi.selectedChannelId == drawerUi.defaultChannel.id ||
-                        drawerUi.selectedChannelId == DEFAULT_CHANNEL_ID
-                    if (inbox || selected == null) {
-                        val vm: TasksViewModel = viewModel(
-                            factory = TasksViewModel.factory(container),
-                        )
-                        TasksScreen(vm = vm, onOpenDrawer = openDrawer, modifier = modifier)
-                    } else {
-                        ChannelChatScreen(
-                            channel = selected,
-                            onOpenDrawer = openDrawer,
-                            modifier = modifier,
-                        )
-                    }
-                }
-                Dest.Connect -> {
-                    val vm: ConnectViewModel = viewModel(
-                        factory = ConnectViewModel.factory(container),
-                    )
-                    ConnectScreen(vm = vm, onOpenDrawer = openDrawer, modifier = modifier)
-                }
-                Dest.Assistant -> {
-                    val vm: SettingsViewModel = viewModel(
-                        factory = SettingsViewModel.factory(container),
-                    )
-                    SettingsScreen(
-                        vm = vm,
+                    TasksScreen(vm = vm, onOpenDrawer = openDrawer)
+                } else {
+                    ChannelChatScreen(
+                        channel = selected,
                         onOpenDrawer = openDrawer,
-                        onClose = { dest = Dest.Tasks },
-                        modifier = modifier,
                     )
                 }
+            }
+            Dest.Settings -> {
+                val vm: SettingsViewModel = viewModel(
+                    factory = SettingsViewModel.factory(container),
+                )
+                SettingsScreen(
+                    vm = vm,
+                    onOpenDrawer = openDrawer,
+                    onClose = { dest = Dest.Chat },
+                )
             }
         }
     }

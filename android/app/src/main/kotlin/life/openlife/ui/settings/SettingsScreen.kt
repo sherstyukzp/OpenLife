@@ -11,25 +11,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,7 +37,8 @@ import life.openlife.data.session.LlmMode
 import life.openlife.data.session.LlmSettings
 import life.openlife.data.session.OwnProviderKind
 import life.openlife.data.session.labelUk
-import life.openlife.ui.drawer.OpenDrawerButton
+import life.openlife.ui.chrome.OpenLifeScaffold
+import life.openlife.ui.connect.EMULATOR_SERVER_HINT
 
 @Composable
 fun SettingsScreen(
@@ -53,51 +54,84 @@ fun SettingsScreen(
         onKind = vm::setKind,
         onApiKey = vm::setApiKey,
         onBaseUrl = vm::setBaseUrl,
+        onLanUrl = vm::setLanUrl,
+        onTailscaleUrl = vm::setTailscaleUrl,
+        onSignOut = vm::signOut,
         onOpenDrawer = onOpenDrawer,
         onClose = onClose,
         modifier = modifier,
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
-    state: LlmSettings,
+    state: SettingsUiState,
     onMode: (LlmMode) -> Unit,
     onKind: (OwnProviderKind) -> Unit,
     onApiKey: (String) -> Unit,
     onBaseUrl: (String) -> Unit,
+    onLanUrl: (String) -> Unit,
+    onTailscaleUrl: (String) -> Unit,
+    onSignOut: () -> Unit,
     onOpenDrawer: () -> Unit = {},
     onClose: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background,
-    ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text("Налаштування") },
-            navigationIcon = {
-                if (onClose != null) {
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.testTag("close_settings"),
-                    ) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Закрити")
-                    }
-                } else {
-                    OpenDrawerButton(onClick = onOpenDrawer)
+    val llm: LlmSettings = state.llm
+    OpenLifeScaffold(
+        title = "Налаштування",
+        onOpenDrawer = if (onClose == null) onOpenDrawer else null,
+        navigationIcon = onClose?.let { close ->
+            {
+                IconButton(
+                    onClick = close,
+                    modifier = Modifier.testTag("close_settings"),
+                ) {
+                    Icon(Icons.Outlined.Close, contentDescription = "Закрити")
                 }
-            },
-        )
+            }
+        },
+        modifier = modifier,
+    ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Text("Сервер", style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(
+                value = state.lanUrl,
+                onValueChange = onLanUrl,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_server_url"),
+                label = { Text("Адреса сервера") },
+                placeholder = { Text(EMULATOR_SERVER_HINT) },
+                supportingText = { Text("На емуляторі: $EMULATOR_SERVER_HINT") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            )
+            OutlinedTextField(
+                value = state.tailscaleUrl,
+                onValueChange = onTailscaleUrl,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Tailscale URL") },
+                placeholder = { Text("http://openlife.tailnet.ts.net:8787") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            )
+            OutlinedButton(
+                onClick = onSignOut,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("sign_out"),
+            ) {
+                Text("Вийти")
+            }
             Text(
                 "Один активний режим. Немає автоперемикання, якщо LAN або вендор недоступні.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -108,7 +142,7 @@ fun SettingsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .selectable(
-                                selected = state.mode == mode,
+                                selected = llm.mode == mode,
                                 onClick = { onMode(mode) },
                                 role = Role.RadioButton,
                             )
@@ -116,7 +150,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(
-                            selected = state.mode == mode,
+                            selected = llm.mode == mode,
                             onClick = null,
                         )
                         Column(Modifier.padding(start = 8.dp)) {
@@ -126,30 +160,30 @@ fun SettingsScreen(
                     }
                 }
             }
-            if (state.mode == LlmMode.OwnProvider) {
+            if (llm.mode == LlmMode.OwnProvider) {
                 Text("Ключ лишається на пристрої. Не їде в sync і не потрапляє в LAN .env.")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OwnProviderKind.entries.forEach { kind ->
                         FilterChip(
-                            selected = state.ownKind == kind,
+                            selected = llm.ownKind == kind,
                             onClick = { onKind(kind) },
                             label = { Text(kind.labelUk()) },
                         )
                     }
                 }
                 OutlinedTextField(
-                    value = state.apiKey,
+                    value = llm.apiKey,
                     onValueChange = onApiKey,
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("API-ключ") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                 )
-                if (state.ownKind == OwnProviderKind.CompatibleUrl ||
-                    state.ownKind == OwnProviderKind.OpenRouter
+                if (llm.ownKind == OwnProviderKind.CompatibleUrl ||
+                    llm.ownKind == OwnProviderKind.OpenRouter
                 ) {
                     OutlinedTextField(
-                        value = state.baseUrl,
+                        value = llm.baseUrl,
                         onValueChange = onBaseUrl,
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Base URL") },
@@ -158,13 +192,13 @@ fun SettingsScreen(
                     )
                 }
             }
-            if (state.mode == LlmMode.LanSidecar) {
+            if (llm.mode == LlmMode.LanSidecar) {
                 Text(
                     "Клієнт б’є в POST /v1/chat/completions того ж хоста, що й sync. Якщо sidecar мертвий — помилка, пікер не стрибає на on-device.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            if (state.mode == LlmMode.OnDevice) {
+            if (llm.mode == LlmMode.OnDevice) {
                 Text(
                     "Дефолт. Працює без Axum, з локальним SQLite. Ваги моделі — на телефоні.",
                     style = MaterialTheme.typography.bodySmall,
@@ -172,11 +206,10 @@ fun SettingsScreen(
             }
         }
     }
-    }
 }
 
 private fun modeHint(mode: LlmMode): String = when (mode) {
     LlmMode.OnDevice -> "Офлайн. Модель на телефоні, Axum не викликається."
-    LlmMode.LanSidecar -> "Лише коли дім або Tailscale reachable."
+    LlmMode.LanSidecar -> "Лише коли сервер або Tailscale reachable."
     LlmMode.OwnProvider -> "OpenRouter / OpenAI / Anthropic або свій URL. Ключ тут."
 }

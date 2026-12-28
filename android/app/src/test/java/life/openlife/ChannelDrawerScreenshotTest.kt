@@ -18,6 +18,8 @@ class ChannelDrawerScreenshotTest {
     @get:Rule
     val paparazzi = Paparazzi(
         deviceConfig = DeviceConfig.PIXEL_6,
+        theme = "android:Theme.Material.Light.NoActionBar",
+        showSystemUi = true,
     )
 
     @Test
@@ -41,8 +43,8 @@ class ChannelDrawerScreenshotTest {
                                 expanded = true,
                                 channels = listOf(
                                     ChannelItem(
-                                        id = "ch-home",
-                                        name = "дім",
+                                        id = "ch-personal",
+                                        name = "особисте",
                                         description = "Особисті задачі й нотатки",
                                         icon = ChannelIcon.Check,
                                     ),

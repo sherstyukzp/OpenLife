@@ -10,15 +10,26 @@ import kotlinx.coroutines.flow.stateIn
 import life.openlife.data.session.LlmMode
 import life.openlife.data.session.LlmSettings
 import life.openlife.data.session.OwnProviderKind
+import life.openlife.data.session.Session
 import life.openlife.data.session.SessionStore
 import life.openlife.di.AppContainer
+
+data class SettingsUiState(
+    val llm: LlmSettings = LlmSettings(),
+    val lanUrl: String = SessionStore.DEFAULT_LAN_URL,
+    val tailscaleUrl: String = "",
+)
 
 class SettingsViewModel(
     private val session: SessionStore,
 ) : ViewModel() {
-    val ui: StateFlow<LlmSettings> = session.session
-        .map { it.llm }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), session.snapshot().llm)
+    val ui: StateFlow<SettingsUiState> = session.session
+        .map { it.toSettingsUi() }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            session.snapshot().toSettingsUi(),
+        )
 
     fun setMode(mode: LlmMode) {
         session.setLlm(session.snapshot().llm.copy(mode = mode))
@@ -36,6 +47,12 @@ class SettingsViewModel(
         session.setLlm(session.snapshot().llm.copy(baseUrl = value))
     }
 
+    fun setLanUrl(value: String) = session.setLanUrl(value)
+
+    fun setTailscaleUrl(value: String) = session.setTailscaleUrl(value)
+
+    fun signOut() = session.clearTokens()
+
     companion object {
         fun factory(container: AppContainer): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
@@ -46,3 +63,9 @@ class SettingsViewModel(
             }
     }
 }
+
+private fun Session.toSettingsUi() = SettingsUiState(
+    llm = llm,
+    lanUrl = lanUrl,
+    tailscaleUrl = tailscaleUrl,
+)
