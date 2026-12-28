@@ -104,19 +104,9 @@ impl Session {
         self.client.post("/v1/auth/invite", &json!({})).await
     }
 
-    pub(crate) async fn tasks_list(&self) -> Result<Value> {
+    pub(crate) async fn call(&self, tool: &str, args: Value) -> Result<Value> {
         self.client.require_auth()?;
-        tools::dispatch(&self.client, "list_tasks", json!({})).await
-    }
-
-    pub(crate) async fn tasks_add(&self, title: &str, inbox: bool) -> Result<Value> {
-        self.client.require_auth()?;
-        tools::dispatch(
-            &self.client,
-            "create_task",
-            json!({ "title": title, "is_inbox": inbox }),
-        )
-        .await
+        tools::dispatch(&self.client, tool, args).await
     }
 }
 
