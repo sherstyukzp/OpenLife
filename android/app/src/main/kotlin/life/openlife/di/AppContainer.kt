@@ -1,0 +1,63 @@
+package life.openlife.di
+
+import android.content.Context
+import androidx.room.Room
+import life.openlife.data.local.OpenLifeDatabase
+import life.openlife.data.remote.OpenLifeClient
+import life.openlife.data.repo.ChannelRepository
+import life.openlife.data.repo.HostProbe
+import life.openlife.data.repo.NsdDiscovery
+import life.openlife.data.repo.SyncEngine
+import life.openlife.data.repo.TaskRepository
+import life.openlife.data.session.SessionStore
+import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
+
+class AppContainer(context: Context) {
+    val json: Json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        explicitNulls = false
+    }
+
+    val http: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS)
+        .build()
+
+    val db: OpenLifeDatabase = Room.databaseBuilder(
+        context.applicationContext,
+        OpenLifeDatabase::class.java,
+        "openlife.db",
+    ).fallbackToDestructiveMigration().build()
+
+    val session: SessionStore = SessionStore(context.applicationContext)
+
+    val client: OpenLifeClient = OpenLifeClient(json, http)
+
+    val hostProbe: HostProbe = HostProbe(client, session)
+
+    val taskRepository: TaskRepository = TaskRepository(
+        taskDao = db.taskDao(),
+        mutationDao = db.mutationDao(),
+        json = json,
+    )
+
+    val channelRepository: ChannelRepository = ChannelRepository(
+        folderDao = db.channelFolderDao(),
+        channelDao = db.channelDao(),
+    )
+
+    val syncEngine: SyncEngine = SyncEngine(
+        session = session,
+        client = client,
+        hostProbe = hostProbe,
+        taskRepository = taskRepository,
+        cursorDao = db.cursorDao(),
+        json = json,
+    )
+
+    val nsdDiscovery: NsdDiscovery = NsdDiscovery(context.applicationContext, session)
+}
