@@ -16,13 +16,11 @@ import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -34,7 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import life.openlife.data.repo.DEFAULT_CHANNEL_NAME
 import life.openlife.data.repo.LocalTask
 import life.openlife.ui.chat.MessageComposer
-import life.openlife.ui.drawer.OpenDrawerButton
+import life.openlife.ui.chrome.OpenLifeScaffold
 
 @Composable
 fun TasksScreen(
@@ -54,7 +52,6 @@ fun TasksScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TasksScreen(
     state: TasksUiState,
@@ -65,36 +62,37 @@ fun TasksScreen(
     onOpenDrawer: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background,
-    ) {
-        Column(modifier = Modifier.fillMaxSize().testTag("use_chat")) {
-            TopAppBar(
-                title = { Text(DEFAULT_CHANNEL_NAME) },
-                navigationIcon = { OpenDrawerButton(onClick = onOpenDrawer) },
-                actions = {
-                    val status = when {
-                        !state.hostReachable -> "Офлайн"
-                        state.syncing -> "Синхронізація…"
-                        else -> "Онлайн"
-                    }
-                    AssistChip(
-                        onClick = {},
-                        label = { Text(status) },
-                        leadingIcon = {
-                            Icon(
-                                if (state.hostReachable) Icons.Outlined.Sync else Icons.Outlined.CloudOff,
-                                contentDescription = null,
-                            )
-                        },
-                        modifier = Modifier.testTag("host_status"),
+    OpenLifeScaffold(
+        title = DEFAULT_CHANNEL_NAME,
+        onOpenDrawer = onOpenDrawer,
+        modifier = modifier.testTag("use_chat"),
+        actions = {
+            val status = when {
+                !state.hostReachable -> "Офлайн"
+                state.syncing -> "Синхронізація…"
+                else -> "Онлайн"
+            }
+            AssistChip(
+                onClick = {},
+                label = { Text(status) },
+                leadingIcon = {
+                    Icon(
+                        if (state.hostReachable) Icons.Outlined.Sync else Icons.Outlined.CloudOff,
+                        contentDescription = null,
                     )
-                    IconButton(onClick = onSync, modifier = Modifier.testTag("sync_button")) {
-                        Icon(Icons.Outlined.Sync, contentDescription = "Синхронізувати")
-                    }
                 },
+                modifier = Modifier.testTag("host_status"),
             )
+            IconButton(onClick = onSync, modifier = Modifier.testTag("sync_button")) {
+                Icon(Icons.Outlined.Sync, contentDescription = "Синхронізувати")
+            }
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
             if (state.message != null) {
                 Text(
                     text = state.message,
@@ -105,7 +103,7 @@ fun TasksScreen(
             }
             if (state.tasks.isEmpty()) {
                 Text(
-                    text = "Напишіть у поле внизу — задача з’явиться тут і поїде на дім, коли хост reachable.",
+                    text = "Напишіть у поле внизу — задача з’явиться тут і поїде на сервер, коли хост reachable.",
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier
                         .weight(1f)

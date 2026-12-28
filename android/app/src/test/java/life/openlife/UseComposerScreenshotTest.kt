@@ -13,6 +13,8 @@ class UseComposerScreenshotTest {
     @get:Rule
     val paparazzi = Paparazzi(
         deviceConfig = DeviceConfig.PIXEL_6,
+        theme = "android:Theme.Material.Light.NoActionBar",
+        showSystemUi = true,
     )
 
     @Test

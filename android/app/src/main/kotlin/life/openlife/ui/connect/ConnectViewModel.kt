@@ -66,21 +66,11 @@ class ConnectViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ConnectUiState())
 
     fun setLanUrl(value: String) = session.setLanUrl(value)
-    fun setTailscaleUrl(value: String) = session.setTailscaleUrl(value)
     fun setEmail(value: String) { email.value = value }
     fun setPassword(value: String) { password.value = value }
     fun setPairCode(value: String) { pairCode.value = value }
     fun setInviteCode(value: String) { inviteCode.value = value }
     fun setDeviceName(value: String) = session.setDeviceName(value)
-
-    fun probe() {
-        viewModelScope.launch {
-            busy.value = true
-            val found = hostProbe.probe()
-            message.value = if (found != null) "Хост: $found" else "Хост недоступний (черга лишається локально)"
-            busy.value = false
-        }
-    }
 
     fun register() = submit { base ->
         val body = EmailPasswordBody(
@@ -108,11 +98,6 @@ class ConnectViewModel(
                 platform = "android",
             ),
         )
-    }
-
-    fun signOut() {
-        session.clearTokens()
-        message.value = "Сесію скинуто"
     }
 
     private fun submit(call: suspend (String) -> life.openlife.data.remote.TokenResponse) {
