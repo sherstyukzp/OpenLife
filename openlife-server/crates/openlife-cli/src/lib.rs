@@ -1,22 +1,28 @@
 pub mod client;
 pub mod config;
 pub mod mcp;
+mod repl;
+mod session;
 pub mod tools;
 
-use crate::client::Client;
+use crate::session::{print_out, Session};
 use anyhow::Result;
 use clap::{Parser, Subcommand};
-use serde_json::{json, Value};
+use serde_json::json;
 
 #[derive(Parser, Debug)]
-#[command(name = "openlife", version = openlife_core::VERSION, about = "OpenLife thin client")]
+#[command(
+    name = "openlife",
+    version = openlife_core::VERSION,
+    about = "OpenLife thin client. No command starts an interactive prompt."
+)]
 struct Cli {
     #[arg(long, global = true, env = "OPENLIFE_URL")]
     url: Option<String>,
     #[arg(long, global = true)]
     json: bool,
     #[command(subcommand)]
-    command: Commands,
+    command: Option<Commands>,
 }
 
 #[derive(Subcommand, Debug)]
@@ -27,6 +33,16 @@ enum Commands {
         email: String,
         #[arg(long)]
         password: String,
+    },
+    Register {
+        #[arg(long)]
+        email: String,
+        #[arg(long)]
+        password: String,
+        #[arg(long)]
+        invite: Option<String>,
+        #[arg(long)]
+        name: Option<String>,
     },
     ApiKey {
         #[arg(long, default_value = "cli")]
@@ -130,139 +146,151 @@ enum TxCmd {
 
 pub async fn run_cli() -> Result<()> {
     let cli = Cli::parse();
-    if matches!(cli.command, Commands::Mcp) {
-        return mcp::run().await;
-    }
-    let creds = config::load();
-    let url = config::resolve_url(cli.url.as_deref(), &creds);
-    let client = Client::new(
-        url.clone(),
-        config::resolve_token(&creds),
-        config::resolve_api_key(&creds),
-    )?;
     match cli.command {
-        Commands::Health => print_out(cli.json, client.get("/health").await?),
+        None => crate::repl::run(cli.url, cli.json).await,
+        Some(Commands::Mcp) => mcp::run().await,
+        Some(cmd) => run_oneshot(cli.url, cli.json, cmd).await,
+    }
+}
+
+async fn run_oneshot(url: Option<String>, json: bool, command: Commands) -> Result<()> {
+    let mut session = Session::from_cli(url.as_deref(), json)?;
+    match command {
+        Commands::Mcp => unreachable!("handled above"),
+        Commands::Health => print_out(json, session.health().await?),
         Commands::Login { email, password } => {
-            let body = json!({ "email": email, "password": password });
-            let tokens = client.post("/v1/auth/token", &body).await?;
-            let mut next = creds;
-            next.url = Some(url);
-            next.access_token = tokens
-                .get("access_token")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            next.refresh_token = tokens
-                .get("refresh_token")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            config::save(&next)?;
-            print_out(cli.json, json!({ "ok": true, "email": email }));
+            print_out(json, session.login(&email, &password).await?);
+        }
+        Commands::Register {
+            email,
+            password,
+            invite,
+            name,
+        } => {
+            print_out(
+                json,
+                session
+                    .register(&email, &password, invite.as_deref(), name.as_deref())
+                    .await?,
+            );
         }
         Commands::ApiKey { name } => {
-            client.require_auth()?;
-            let created = client
+            session.client().require_auth()?;
+            let created = session
+                .client()
                 .post("/v1/auth/api-keys", &json!({ "name": name }))
                 .await?;
-            let mut next = creds;
-            next.url = Some(url);
-            next.api_key = created
-                .get("key")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            config::save(&next)?;
-            print_out(cli.json, created);
+            session.save_api_key(&created)?;
+            print_out(json, created);
         }
-        Commands::Invite => {
-            client.require_auth()?;
-            print_out(cli.json, client.post("/v1/auth/invite", &json!({})).await?);
-        }
-        Commands::Mcp => unreachable!("handled above"),
+        Commands::Invite => print_out(json, session.invite().await?),
         Commands::Tasks(cmd) => {
-            client.require_auth()?;
             let value = match cmd {
-                TasksCmd::List => tools::dispatch(&client, "list_tasks", json!({})).await?,
-                TasksCmd::Add { title, inbox } => {
-                    tools::dispatch(
-                        &client,
-                        "create_task",
-                        json!({ "title": title, "is_inbox": inbox }),
-                    )
-                    .await?
-                }
+                TasksCmd::List => session.tasks_list().await?,
+                TasksCmd::Add { title, inbox } => session.tasks_add(&title, inbox).await?,
                 TasksCmd::Complete { id } => {
-                    tools::dispatch(&client, "complete_task", json!({ "id": id })).await?
+                    session.client().require_auth()?;
+                    crate::tools::dispatch(session.client(), "complete_task", json!({ "id": id }))
+                        .await?
                 }
-                TasksCmd::Inbox => tools::dispatch(&client, "list_inbox", json!({})).await?,
-                TasksCmd::Today => tools::dispatch(&client, "list_today", json!({})).await?,
+                TasksCmd::Inbox => {
+                    session.client().require_auth()?;
+                    crate::tools::dispatch(session.client(), "list_inbox", json!({})).await?
+                }
+                TasksCmd::Today => {
+                    session.client().require_auth()?;
+                    crate::tools::dispatch(session.client(), "list_today", json!({})).await?
+                }
             };
-            print_out(cli.json, value);
+            print_out(json, value);
         }
         Commands::Goals(cmd) => {
-            client.require_auth()?;
+            session.client().require_auth()?;
             let value = match cmd {
-                GoalsCmd::List => tools::dispatch(&client, "list_goals", json!({})).await?,
+                GoalsCmd::List => {
+                    crate::tools::dispatch(session.client(), "list_goals", json!({})).await?
+                }
                 GoalsCmd::Add { name } => {
-                    tools::dispatch(&client, "create_goal", json!({ "name": name })).await?
+                    crate::tools::dispatch(session.client(), "create_goal", json!({ "name": name }))
+                        .await?
                 }
                 GoalsCmd::Progress { id, value } => {
-                    tools::dispatch(
-                        &client,
+                    crate::tools::dispatch(
+                        session.client(),
                         "add_goal_progress",
                         json!({ "id": id, "value": value }),
                     )
                     .await?
                 }
             };
-            print_out(cli.json, value);
+            print_out(json, value);
         }
         Commands::Habits(cmd) => {
-            client.require_auth()?;
+            session.client().require_auth()?;
             let value = match cmd {
-                HabitsCmd::List => tools::dispatch(&client, "list_habits", json!({})).await?,
+                HabitsCmd::List => {
+                    crate::tools::dispatch(session.client(), "list_habits", json!({})).await?
+                }
                 HabitsCmd::Log { id, date } => {
                     let mut args = json!({ "id": id });
                     if let Some(date) = date {
                         args["date"] = json!(date);
                     }
-                    tools::dispatch(&client, "log_habit", args).await?
+                    crate::tools::dispatch(session.client(), "log_habit", args).await?
                 }
                 HabitsCmd::Today => {
-                    tools::dispatch(&client, "list_habits_today", json!({})).await?
+                    crate::tools::dispatch(session.client(), "list_habits_today", json!({})).await?
                 }
             };
-            print_out(cli.json, value);
+            print_out(json, value);
         }
         Commands::Notes(cmd) => {
-            client.require_auth()?;
+            session.client().require_auth()?;
             let value = match cmd {
-                NotesCmd::List => tools::dispatch(&client, "list_notes", json!({})).await?,
+                NotesCmd::List => {
+                    crate::tools::dispatch(session.client(), "list_notes", json!({})).await?
+                }
                 NotesCmd::Add { title, content } => {
-                    tools::dispatch(
-                        &client,
+                    crate::tools::dispatch(
+                        session.client(),
                         "create_note",
                         json!({ "title": title, "content": content }),
                     )
                     .await?
                 }
             };
-            print_out(cli.json, value);
+            print_out(json, value);
         }
         Commands::Projects(cmd) => {
-            client.require_auth()?;
+            session.client().require_auth()?;
             let value = match cmd {
-                ProjectsCmd::List => tools::dispatch(&client, "list_projects", json!({})).await?,
+                ProjectsCmd::List => {
+                    crate::tools::dispatch(session.client(), "list_projects", json!({})).await?
+                }
                 ProjectsCmd::Add { name } => {
-                    tools::dispatch(&client, "create_project", json!({ "name": name })).await?
+                    crate::tools::dispatch(
+                        session.client(),
+                        "create_project",
+                        json!({ "name": name }),
+                    )
+                    .await?
                 }
             };
-            print_out(cli.json, value);
+            print_out(json, value);
         }
         Commands::Finance(cmd) => {
-            client.require_auth()?;
+            session.client().require_auth()?;
             let value = match cmd {
-                FinanceCmd::Books => tools::dispatch(&client, "list_books", json!({})).await?,
+                FinanceCmd::Books => {
+                    crate::tools::dispatch(session.client(), "list_books", json!({})).await?
+                }
                 FinanceCmd::Summary { id } => {
-                    tools::dispatch(&client, "get_book_summary", json!({ "id": id })).await?
+                    crate::tools::dispatch(
+                        session.client(),
+                        "get_book_summary",
+                        json!({ "id": id }),
+                    )
+                    .await?
                 }
                 FinanceCmd::Tx { cmd } => match cmd {
                     TxCmd::Add {
@@ -285,49 +313,51 @@ pub async fn run_cli() -> Result<()> {
                         if let Some(note) = note {
                             body["note"] = json!(note);
                         }
-                        tools::dispatch(&client, "add_transaction", body).await?
+                        crate::tools::dispatch(session.client(), "add_transaction", body).await?
                     }
                 },
             };
-            print_out(cli.json, value);
+            print_out(json, value);
         }
     }
     Ok(())
 }
 
-fn print_out(json_mode: bool, value: Value) {
-    if json_mode {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string())
-        );
-        return;
-    }
-    match &value {
-        Value::Array(items) => {
-            if items.is_empty() {
-                return;
-            }
-            for item in items {
-                println!("{}", human_row(item));
-            }
-        }
-        other => {
-            println!(
-                "{}",
-                serde_json::to_string_pretty(other).unwrap_or_else(|_| other.to_string())
-            );
-        }
-    }
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::Parser;
 
-fn human_row(v: &Value) -> String {
-    let id = v.get("id").and_then(Value::as_str).unwrap_or("-");
-    let title = v
-        .get("title")
-        .or_else(|| v.get("name"))
-        .or_else(|| v.get("email"))
-        .and_then(Value::as_str)
-        .unwrap_or("");
-    format!("{id}\t{title}")
+    #[test]
+    fn no_args_opens_repl() {
+        let cli = Cli::try_parse_from(["openlife"]).unwrap();
+        assert!(cli.command.is_none());
+    }
+
+    #[test]
+    fn health_oneshot_still_parses() {
+        let cli = Cli::try_parse_from(["openlife", "health"]).unwrap();
+        assert!(matches!(cli.command, Some(Commands::Health)));
+    }
+
+    #[test]
+    fn register_oneshot_parses_invite() {
+        let cli = Cli::try_parse_from([
+            "openlife",
+            "register",
+            "--email",
+            "a@b.c",
+            "--password",
+            "secret1",
+            "--invite",
+            "ABC",
+        ])
+        .unwrap();
+        match cli.command {
+            Some(Commands::Register { invite, .. }) => {
+                assert_eq!(invite.as_deref(), Some("ABC"));
+            }
+            other => panic!("expected register, got {other:?}"),
+        }
+    }
 }

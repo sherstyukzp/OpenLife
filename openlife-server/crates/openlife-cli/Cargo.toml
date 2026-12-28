@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 description = "OpenLife thin HTTP client and MCP stdio"
+default-run = "openlife"
 
 [[bin]]
 name = "openlife"
