@@ -15,6 +15,8 @@ pub struct Claims {
     pub exp: usize,
     pub iat: usize,
     #[serde(default)]
+    pub role: String,
+    #[serde(default)]
     pub device_id: Option<String>,
 }
 
@@ -47,6 +49,7 @@ fn decode_token(secret: &str, token: &str) -> Result<Claims, AppError> {
 pub fn issue_pair(
     secret: &str,
     user_id: &str,
+    role: &str,
     device_id: Option<String>,
 ) -> Result<TokenResponse, AppError> {
     let iat = now_ts() as usize;
@@ -55,6 +58,7 @@ pub fn issue_pair(
         typ: "access".into(),
         exp: iat + ACCESS_SECS as usize,
         iat,
+        role: role.into(),
         device_id: device_id.clone(),
     };
     let refresh = Claims {
@@ -62,6 +66,7 @@ pub fn issue_pair(
         typ: "refresh".into(),
         exp: iat + REFRESH_SECS as usize,
         iat,
+        role: role.into(),
         device_id,
     };
     Ok(TokenResponse {
@@ -79,6 +84,7 @@ pub fn decode_access(secret: &str, token: &str) -> Result<AuthUser, AppError> {
     Ok(AuthUser {
         id: claims.sub,
         device_id: claims.device_id,
+        role: claims.role,
     })
 }
 

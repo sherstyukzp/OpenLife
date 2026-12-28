@@ -16,7 +16,7 @@ async fn me(
     user: AuthUser,
 ) -> Result<Json<UserMeResponse>, AppError> {
     let row = sqlx::query_as::<_, UserRow>(
-        "SELECT id, email, hashed_password, display_name, created_at, updated_at FROM users WHERE id = ?",
+        "SELECT id, email, hashed_password, display_name, created_at, updated_at, role FROM users WHERE id = ?",
     )
     .bind(&user.id)
     .fetch_optional(&state.pool)
@@ -26,6 +26,7 @@ async fn me(
         id: row.id,
         email: row.email,
         display_name: row.display_name,
+        role: row.role,
         created_at: row.created_at,
     }))
 }
