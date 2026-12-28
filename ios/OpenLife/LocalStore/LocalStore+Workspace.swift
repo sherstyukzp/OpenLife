@@ -135,6 +135,52 @@ extension LocalStore {
         return channels.first { $0.clientId == clientId }!
     }
 
+    @discardableResult
+    func updateChannel(
+        clientId: String,
+        name: String,
+        summary: String? = nil,
+        folderClientId: String?,
+        tint: ChannelTint,
+        symbol: ChannelSymbol
+    ) throws -> LocalChannel {
+        guard let existing = channel(clientId: clientId) else {
+            throw StoreError.channelMissing
+        }
+        if existing.isInbox {
+            throw StoreError.cannotEditInbox
+        }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw StoreError.emptyChannelName }
+        let notes = summary?.trimmingCharacters(in: .whitespacesAndNewlines)
+        try db.run(
+            """
+            UPDATE channels
+            SET name = ?, summary = ?, tint = ?, symbol = ?, folder_client_id = ?
+            WHERE client_id = ?
+            """,
+            binds: [
+                .text(trimmed),
+                .opt(notes?.isEmpty == false ? notes : nil),
+                .text(tint.rawValue),
+                .text(symbol.rawValue),
+                .opt(folderClientId),
+                .text(clientId),
+            ]
+        )
+        try reloadWorkspace()
+        return channels.first { $0.clientId == clientId }!
+    }
+
+    func deleteChannel(clientId: String) throws {
+        guard let existing = channel(clientId: clientId) else { return }
+        if existing.isInbox {
+            throw StoreError.cannotDeleteInbox
+        }
+        try db.run("DELETE FROM channels WHERE client_id = ?", binds: [.text(clientId)])
+        try reloadWorkspace()
+    }
+
     /// Demo tree for UI tests / screenshots: Усе + a folder of channels.
     func seedDemoWorkspace() throws {
         try ensureInbox()

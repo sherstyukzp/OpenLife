@@ -1,30 +1,17 @@
 import XCTest
 
+/// Усе is a chat, not a task list. The composer is the input; there is no +.
 final class OfflineTaskUITests: XCTestCase {
-    func testCreatingTaskOfflineShowsInLocalList() throws {
+    func testUseScreenIsChatWithoutAddTask() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing-offline"]
         app.launch()
 
-        let add = app.buttons["addTask"]
-        XCTAssertTrue(add.waitForExistence(timeout: 5))
-        add.tap()
-
-        let title = app.textFields["taskTitle"]
-        XCTAssertTrue(title.waitForExistence(timeout: 3))
-        title.tap()
-        title.typeText("Купити молоко")
-
-        app.buttons["saveTask"].tap()
-
-        let row = app.staticTexts["Купити молоко"]
-        XCTAssertTrue(row.waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["Очікує синхронізації"].exists)
-        XCTAssertTrue(app.staticTexts["Офлайн"].exists)
-
-        let screenshot = XCTAttachment(screenshot: app.screenshot())
-        screenshot.name = "offline-task-in-local-list"
-        screenshot.lifetime = .keepAlways
-        self.add(screenshot)
+        XCTAssertTrue(app.navigationBars["Усе"].waitForExistence(timeout: 6))
+        let draft = app.textFields["channelDraft"].exists
+            ? app.textFields["channelDraft"]
+            : app.textViews["channelDraft"]
+        XCTAssertTrue(draft.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["addTask"].exists)
     }
 }

@@ -31,7 +31,13 @@ final class SessionStore {
             deviceId = id
         }
         isPaired = KeychainStore.load(account: Self.accessAccount) != nil
-        if ProcessInfo.processInfo.arguments.contains("--ui-testing-offline") {
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("--ui-testing-connect") {
+            KeychainStore.delete(account: Self.accessAccount)
+            KeychainStore.delete(account: Self.refreshAccount)
+            isPaired = false
+            offlineOnly = false
+        } else if args.contains("--ui-testing-offline") {
             offlineOnly = true
         } else {
             offlineOnly = defaults.bool(forKey: Self.offlineOnlyKey)

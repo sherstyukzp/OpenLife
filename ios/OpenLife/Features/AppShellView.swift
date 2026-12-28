@@ -11,6 +11,8 @@ struct AppShellView: View {
     @State private var showingSettings = false
     @State private var showingNewChannel = false
     @State private var newChannelFolderId: String?
+    @State private var editingChannel: LocalChannel?
+    @State private var channelPendingDelete: LocalChannel?
 
     var body: some View {
         GeometryReader { geo in
@@ -31,6 +33,10 @@ struct AppShellView: View {
                         selection: selection,
                         onSelect: selectWorkspace,
                         onNewChannel: openNewChannel,
+                        onEditChannel: openEditChannel,
+                        onDeleteChannel: { channel in
+                            channelPendingDelete = channel
+                        },
                         onSettings: {
                             drawerOpen = false
                             showingSettings = true
@@ -50,45 +56,91 @@ struct AppShellView: View {
             SettingsView(session: session, llm: llm, sync: sync, store: store)
         }
         .sheet(isPresented: $showingNewChannel) {
-            NewChannelSheet(store: store, presetFolderId: newChannelFolderId) { channel in
+            ChannelEditorSheet(store: store, presetFolderId: newChannelFolderId) { channel in
                 selection = .channel(channel.clientId)
                 drawerOpen = false
             }
         }
-        .onAppear {
-            if ProcessInfo.processInfo.arguments.contains("--ui-testing-open-drawer") {
-                drawerOpen = true
-            }
+        .sheet(item: $editingChannel) { channel in
+            ChannelEditorSheet(
+                store: store,
+                existing: channel,
+                onSaved: { updated in
+                    selection = .channel(updated.clientId)
+                    drawerOpen = false
+                },
+                onDeleted: {
+                    if selection == .channel(channel.clientId) {
+                        selection = .inbox
+                    }
+                    drawerOpen = false
+                }
+            )
         }
+        .confirmationDialog(
+            deleteDialogTitle,
+            isPresented: Binding(
+                get: { channelPendingDelete != nil },
+                set: { if !$0 { channelPendingDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Видалити", role: .destructive) {
+                if let channel = channelPendingDelete {
+                    deleteChannel(channel)
+                }
+            }
+            Button("Скасувати", role: .cancel) {
+                channelPendingDelete = nil
+            }
+        } message: {
+            Text("Канал зникне з цього пристрою.")
+        }
+        .onAppear(perform: applyLaunchArguments)
         .task {
             await sync.probe(session: session)
         }
     }
 
+    private var deleteDialogTitle: String {
+        if let name = channelPendingDelete?.name {
+            return "Видалити канал «\(name)»?"
+        }
+        return "Видалити канал?"
+    }
+
     @ViewBuilder
     private var workspace: some View {
-        switch selection {
-        case .inbox:
-            TaskListView(
-                store: store,
-                session: session,
-                sync: sync,
-                title: InboxChannel.name,
+        if let channel = activeChannel {
+            ChannelWorkspaceView(channel: channel, onOpenDrawer: { drawerOpen = true })
+        } else {
+            ChannelWorkspaceView(
+                channel: fallbackInbox,
                 onOpenDrawer: { drawerOpen = true }
             )
-        case .channel(let id):
-            if let channel = store.channel(clientId: id) {
-                ChannelWorkspaceView(channel: channel, onOpenDrawer: { drawerOpen = true })
-            } else {
-                TaskListView(
-                    store: store,
-                    session: session,
-                    sync: sync,
-                    title: InboxChannel.name,
-                    onOpenDrawer: { drawerOpen = true }
-                )
-            }
         }
+    }
+
+    private var activeChannel: LocalChannel? {
+        switch selection {
+        case .inbox:
+            return store.inbox
+        case .channel(let id):
+            return store.channel(clientId: id) ?? store.inbox
+        }
+    }
+
+    private var fallbackInbox: LocalChannel {
+        LocalChannel(
+            clientId: InboxChannel.clientId,
+            name: InboxChannel.name,
+            summary: InboxChannel.summary,
+            tint: .orange,
+            symbol: .stack,
+            folderClientId: nil,
+            isInbox: true,
+            sortOrder: 0
+        )
     }
 
     private func selectWorkspace(_ id: WorkspaceID) {
@@ -99,5 +151,39 @@ struct AppShellView: View {
     private func openNewChannel(folderId: String?) {
         newChannelFolderId = folderId
         showingNewChannel = true
+    }
+
+    private func openEditChannel(_ channel: LocalChannel) {
+        editingChannel = channel
+        drawerOpen = false
+    }
+
+    private func deleteChannel(_ channel: LocalChannel) {
+        do {
+            try store.deleteChannel(clientId: channel.clientId)
+            if selection == .channel(channel.clientId) {
+                selection = .inbox
+            }
+        } catch {
+            session.lastError = error.localizedDescription
+        }
+        channelPendingDelete = nil
+    }
+
+    private func applyLaunchArguments() {
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("--ui-testing-open-drawer") {
+            drawerOpen = true
+        }
+        if args.contains("--ui-testing-open-settings") {
+            drawerOpen = false
+            showingSettings = true
+        }
+        if args.contains("--ui-testing-edit-channel") {
+            if let channel = store.channels.first(where: { $0.name == "tacticmap-ua" && !$0.isInbox }) {
+                editingChannel = channel
+                drawerOpen = false
+            }
+        }
     }
 }

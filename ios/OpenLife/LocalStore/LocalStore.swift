@@ -424,10 +424,13 @@ final class LocalStore {
     }
 }
 
-enum StoreError: Error, LocalizedError {
+enum StoreError: Error, LocalizedError, Equatable {
     case emptyTitle
     case emptyChannelName
     case emptyFolderName
+    case cannotEditInbox
+    case cannotDeleteInbox
+    case channelMissing
 
     var errorDescription: String? {
         switch self {
@@ -437,6 +440,12 @@ enum StoreError: Error, LocalizedError {
             return "Назва каналу порожня"
         case .emptyFolderName:
             return "Назва теки порожня"
+        case .cannotEditInbox:
+            return "Канал «Усе» не можна змінити"
+        case .cannotDeleteInbox:
+            return "Канал «Усе» не можна видалити"
+        case .channelMissing:
+            return "Канал не знайдено"
         }
     }
 }

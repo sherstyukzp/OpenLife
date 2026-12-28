@@ -7,9 +7,12 @@ struct ConnectView: View {
     @State private var email = ""
     @State private var password = ""
     @State private var displayName = ""
+    @State private var inviteCode = ""
     @State private var pairCode = ""
     @State private var busy = false
     @State private var tab: ConnectTab = .register
+    /// `true` when `/v1/meta` says an admin already exists. `nil` if the host is unreachable.
+    @State private var householdHasAdmin: Bool?
     private let client = APIClient()
 
     var body: some View {
@@ -38,12 +41,20 @@ struct ConnectView: View {
 
                 switch tab {
                 case .register:
-                    Section("Створити дім") {
+                    Section {
                         TextField("Імʼя", text: $displayName)
                         TextField("Email", text: $email)
                             .textInputAutocapitalization(.never)
                             .keyboardType(.emailAddress)
                         SecureField("Пароль", text: $password)
+                        TextField("Код запрошення", text: $inviteCode)
+                            .textInputAutocapitalization(.characters)
+                            .autocorrectionDisabled()
+                            .accessibilityIdentifier("inviteCode")
+                    } header: {
+                        Text(householdHasAdmin == true ? "Приєднатися до дому" : "Створити дім")
+                    } footer: {
+                        Text(registerFooter)
                     }
                 case .login:
                     Section("Увійти") {
@@ -71,7 +82,7 @@ struct ConnectView: View {
                         if busy {
                             ProgressView()
                         } else {
-                            Text(tab.actionTitle)
+                            Text(actionTitle)
                         }
                     }
                     .disabled(busy)
@@ -81,10 +92,58 @@ struct ConnectView: View {
                     }
                     .accessibilityIdentifier("workOffline")
                 } footer: {
-                    Text("Задачі пишуться в локальний SQLite одразу. Синхронізація — коли хост reachable.")
+                    Text("Повідомлення пишуться на пристрої. Синхронізація — коли хост reachable.")
                 }
             }
             .navigationTitle("OpenLife")
+            .task {
+                await refreshHousehold()
+            }
+            .onChange(of: session.lanURL) { _, _ in
+                Task { await refreshHousehold() }
+            }
+        }
+    }
+
+    private var registerFooter: String {
+        switch householdHasAdmin {
+        case true:
+            return "Дім уже створено. Введіть код запрошення від адміністратора."
+        case false:
+            return "Ви перший користувач — код запрошення не потрібен."
+        case nil:
+            return "Перший користувач лишає поле порожнім. Наступні вводять код від адміністратора."
+        }
+    }
+
+    private var actionTitle: String {
+        switch tab {
+        case .register:
+            return householdHasAdmin == true ? "Приєднатися" : "Створити дім"
+        case .login:
+            return ConnectTab.login.actionTitle
+        case .pair:
+            return ConnectTab.pair.actionTitle
+        }
+    }
+
+    private func refreshHousehold() async {
+        let host = await client.firstReachableHost(session.candidateURLs())
+        guard let host else {
+            householdHasAdmin = nil
+            return
+        }
+        do {
+            let meta = try await client.meta(baseURL: host)
+            if let hasAdmin = meta.hasAdmin {
+                householdHasAdmin = hasAdmin
+            } else if let setupRequired = meta.setupRequired {
+                householdHasAdmin = !setupRequired
+            } else {
+                householdHasAdmin = nil
+            }
+        } catch {
+            householdHasAdmin = nil
         }
     }
 
@@ -95,6 +154,13 @@ struct ConnectView: View {
         Task {
             defer { busy = false }
             do {
+                if tab == .register, householdHasAdmin == true {
+                    let code = inviteCode.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if code.isEmpty {
+                        session.lastError = "Потрібне запрошення адміністратора"
+                        return
+                    }
+                }
                 let host = await client.firstReachableHost(session.candidateURLs())
                 guard let host else { throw APIClientError.unreachable }
                 let tokens: TokenResponse
@@ -104,7 +170,8 @@ struct ConnectView: View {
                         baseURL: host,
                         email: email,
                         password: password,
-                        displayName: displayName.isEmpty ? nil : displayName
+                        displayName: displayName.isEmpty ? nil : displayName,
+                        inviteCode: inviteCode
                     )
                 case .login:
                     tokens = try await client.login(baseURL: host, email: email, password: password)
