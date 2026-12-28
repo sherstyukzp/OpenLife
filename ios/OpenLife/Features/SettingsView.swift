@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Bindable var llm: LLMSettingsStore
     @Bindable var sync: SyncEngine
     @Bindable var store: LocalStore
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
@@ -16,6 +17,12 @@ struct SettingsView: View {
                 accountSection
             }
             .navigationTitle("Налаштування")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Закрити") { dismiss() }
+                        .accessibilityIdentifier("closeSettings")
+                }
+            }
             .task {
                 await sync.probe(session: session)
                 await llm.refreshLanConfig(baseURL: sync.lastHost, token: session.accessToken)

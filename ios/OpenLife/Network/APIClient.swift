@@ -39,11 +39,19 @@ struct APIClient: Sendable {
         try await get(baseURL + "/v1/meta")
     }
 
-    func register(baseURL: String, email: String, password: String, displayName: String?) async throws -> TokenResponse {
-        try await post(baseURL + "/v1/auth/register", body: RegisterRequest(
+    func register(
+        baseURL: String,
+        email: String,
+        password: String,
+        displayName: String?,
+        inviteCode: String?
+    ) async throws -> TokenResponse {
+        let trimmedInvite = inviteCode?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return try await post(baseURL + "/v1/auth/register", body: RegisterRequest(
             email: email,
             password: password,
-            displayName: displayName
+            displayName: displayName,
+            inviteCode: (trimmedInvite?.isEmpty == false) ? trimmedInvite : nil
         ))
     }
 

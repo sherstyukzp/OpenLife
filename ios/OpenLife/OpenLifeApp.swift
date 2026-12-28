@@ -8,7 +8,9 @@ struct OpenLifeApp: App {
     @State private var store: LocalStore = {
         do {
             if ProcessInfo.processInfo.arguments.contains("--ui-testing-offline") {
-                return try LocalStore.inMemory()
+                let store = try LocalStore.inMemory()
+                try store.seedDemoWorkspace()
+                return store
             }
             return try LocalStore()
         } catch {
@@ -27,7 +29,6 @@ struct OpenLifeApp: App {
         let args = ProcessInfo.processInfo.arguments
         if args.contains("--ui-testing-offline") {
             session.enterOfflineMode()
-            try? store.seedDemoWorkspace()
         }
     }
 }

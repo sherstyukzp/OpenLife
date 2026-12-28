@@ -24,10 +24,12 @@ struct RegisterRequest: Encodable {
     var email: String
     var password: String
     var displayName: String?
+    var inviteCode: String?
 
     enum CodingKeys: String, CodingKey {
         case email, password
         case displayName = "display_name"
+        case inviteCode = "invite_code"
     }
 }
 

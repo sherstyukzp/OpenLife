@@ -1,9 +1,11 @@
 import SwiftUI
 
-struct NewChannelSheet: View {
+struct ChannelEditorSheet: View {
     @Bindable var store: LocalStore
+    var existing: LocalChannel?
     var presetFolderId: String?
-    var onCreated: (LocalChannel) -> Void
+    var onSaved: (LocalChannel) -> Void
+    var onDeleted: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
@@ -14,6 +16,9 @@ struct NewChannelSheet: View {
     @State private var showingNewFolder = false
     @State private var newFolderName = ""
     @State private var errorText: String?
+    @State private var confirmDelete = false
+
+    private var isEditing: Bool { existing != nil }
 
     var body: some View {
         NavigationStack {
@@ -49,19 +54,27 @@ struct NewChannelSheet: View {
                         }
                     }
                 }
+                if isEditing {
+                    Section {
+                        Button("Видалити канал", role: .destructive) {
+                            confirmDelete = true
+                        }
+                        .accessibilityIdentifier("deleteChannel")
+                    }
+                }
                 if let errorText {
                     Section {
                         Text(errorText).foregroundStyle(.red)
                     }
                 }
             }
-            .navigationTitle("Новий канал")
+            .navigationTitle(isEditing ? "Канал" : "Новий канал")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Скасувати") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Створити") { save() }
+                    Button(isEditing ? "Зберегти" : "Створити") { save() }
                         .accessibilityIdentifier("saveChannel")
                 }
             }
@@ -72,24 +85,68 @@ struct NewChannelSheet: View {
                 }
                 Button("Створити") { createFolder() }
             }
-            .onAppear {
-                folderId = presetFolderId
+            .confirmationDialog(
+                "Видалити канал «\(name)»?",
+                isPresented: $confirmDelete,
+                titleVisibility: .visible
+            ) {
+                Button("Видалити", role: .destructive) { deleteChannel() }
+                Button("Скасувати", role: .cancel) {}
+            } message: {
+                Text("Канал зникне з цього пристрою.")
             }
+            .onAppear(perform: hydrate)
         }
         .preferredColorScheme(.dark)
     }
 
+    private func hydrate() {
+        if let existing {
+            name = existing.name
+            summary = existing.summary ?? ""
+            folderId = existing.folderClientId
+            tint = existing.tint
+            symbol = existing.symbol
+        } else {
+            folderId = presetFolderId
+        }
+    }
+
     private func save() {
         do {
-            let channel = try store.createChannel(
-                name: name,
-                summary: summary,
-                folderClientId: folderId,
-                tint: tint,
-                symbol: symbol
-            )
+            let channel: LocalChannel
+            if let existing {
+                channel = try store.updateChannel(
+                    clientId: existing.clientId,
+                    name: name,
+                    summary: summary,
+                    folderClientId: folderId,
+                    tint: tint,
+                    symbol: symbol
+                )
+            } else {
+                channel = try store.createChannel(
+                    name: name,
+                    summary: summary,
+                    folderClientId: folderId,
+                    tint: tint,
+                    symbol: symbol
+                )
+            }
             errorText = nil
-            onCreated(channel)
+            onSaved(channel)
+            dismiss()
+        } catch {
+            errorText = error.localizedDescription
+        }
+    }
+
+    private func deleteChannel() {
+        guard let existing else { return }
+        do {
+            try store.deleteChannel(clientId: existing.clientId)
+            errorText = nil
+            onDeleted?()
             dismiss()
         } catch {
             errorText = error.localizedDescription

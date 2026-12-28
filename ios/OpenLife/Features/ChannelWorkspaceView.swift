@@ -22,7 +22,7 @@ struct ChannelWorkspaceView: View {
                             ContentUnavailableView(
                                 channel.name,
                                 systemImage: channel.symbol.systemImage,
-                                description: Text("Це канал. Напишіть перше повідомлення — воно лишається на пристрої.")
+                                description: Text(emptyDescription)
                             )
                             .foregroundStyle(.primary)
                         } else {
@@ -52,8 +52,17 @@ struct ChannelWorkspaceView: View {
                     drawerButton
                 }
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier(channel.isInbox ? "inboxChat" : "channelChat")
         }
         .preferredColorScheme(.dark)
+    }
+
+    private var emptyDescription: String {
+        if channel.isInbox {
+            return "Це ваш основний чат. Напишіть повідомлення — воно лишається на пристрої."
+        }
+        return "Це канал. Напишіть перше повідомлення — воно лишається на пристрої."
     }
 
     private var composer: some View {
@@ -67,6 +76,7 @@ struct ChannelWorkspaceView: View {
                         .fill(Color.white.opacity(0.08))
                 )
                 .accessibilityIdentifier("channelDraft")
+                .accessibilityLabel("Повідомлення")
             Button(action: send) {
                 Image(systemName: "arrow.up.circle.fill")
                     .font(.system(size: 32))

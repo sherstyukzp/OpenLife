@@ -6,6 +6,8 @@ struct DrawerView: View {
     var selection: WorkspaceID
     var onSelect: (WorkspaceID) -> Void
     var onNewChannel: (String?) -> Void
+    var onEditChannel: (LocalChannel) -> Void
+    var onDeleteChannel: (LocalChannel) -> Void
     var onSettings: () -> Void
 
     var body: some View {
@@ -157,39 +159,58 @@ struct DrawerView: View {
 
     private func channelRow(_ channel: LocalChannel, showElbow: Bool) -> some View {
         let selected = selection == .channel(channel.clientId)
-        return Button {
-            onSelect(.channel(channel.clientId))
-        } label: {
-            HStack(spacing: 4) {
-                if showElbow {
-                    ElbowGlyph()
-                }
-                HStack(spacing: 10) {
-                    channelGlyph(tint: channel.tint, symbol: channel.symbol)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(channel.name)
-                            .font(.body.weight(.medium))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                        if let summary = channel.summary, !summary.isEmpty {
-                            Text(summary)
-                                .font(.caption)
-                                .foregroundStyle(DrawerPalette.secondary)
-                                .lineLimit(1)
-                        }
+        return HStack(spacing: 4) {
+            Button {
+                onSelect(.channel(channel.clientId))
+            } label: {
+                HStack(spacing: 4) {
+                    if showElbow {
+                        ElbowGlyph()
                     }
-                    Spacer()
+                    HStack(spacing: 10) {
+                        channelGlyph(tint: channel.tint, symbol: channel.symbol)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(channel.name)
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                            if let summary = channel.summary, !summary.isEmpty {
+                                Text(summary)
+                                    .font(.caption)
+                                    .foregroundStyle(DrawerPalette.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(selected ? DrawerPalette.selected : Color.clear)
+                    )
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 8)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(selected ? DrawerPalette.selected : Color.clear)
-                )
             }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("channel-\(channel.name)")
+
+            Menu {
+                Button("Редагувати") { onEditChannel(channel) }
+                Button("Видалити", role: .destructive) { onDeleteChannel(channel) }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(DrawerPalette.secondary)
+                    .frame(width: 32, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("channelMenu-\(channel.name)")
+            .accessibilityLabel("Дії з каналом \(channel.name)")
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("channel-\(channel.name)")
+        .contextMenu {
+            Button("Редагувати") { onEditChannel(channel) }
+            Button("Видалити", role: .destructive) { onDeleteChannel(channel) }
+        }
     }
 
     private var newChannelButton: some View {

@@ -66,6 +66,66 @@ final class LocalStoreTests: XCTestCase {
         XCTAssertEqual(store.channels(in: folder.clientId).map(\.name), ["openlife"])
     }
 
+    func testUpdateChannelRenamesAndMovesFolder() throws {
+        let store = try LocalStore.inMemory()
+        let work = try store.createFolder(name: "Робота")
+        let home = try store.createFolder(name: "Дім")
+        let channel = try store.createChannel(
+            name: "openlife",
+            summary: "Домашній LAN",
+            folderClientId: work.clientId,
+            tint: .blue,
+            symbol: .bolt
+        )
+        let updated = try store.updateChannel(
+            clientId: channel.clientId,
+            name: "openlife-ios",
+            summary: "iOS клієнт",
+            folderClientId: home.clientId,
+            tint: .pink,
+            symbol: .chat
+        )
+        XCTAssertEqual(updated.name, "openlife-ios")
+        XCTAssertEqual(updated.summary, "iOS клієнт")
+        XCTAssertEqual(updated.folderClientId, home.clientId)
+        XCTAssertEqual(updated.tint, .pink)
+        XCTAssertEqual(updated.symbol, .chat)
+        XCTAssertTrue(store.channels(in: work.clientId).isEmpty)
+        XCTAssertEqual(store.channels(in: home.clientId).map(\.name), ["openlife-ios"])
+    }
+
+    func testDeleteChannelRemovesIt() throws {
+        let store = try LocalStore.inMemory()
+        let folder = try store.createFolder(name: "Робота")
+        let channel = try store.createChannel(
+            name: "тимчасовий",
+            folderClientId: folder.clientId
+        )
+        try store.deleteChannel(clientId: channel.clientId)
+        XCTAssertTrue(store.channels(in: folder.clientId).isEmpty)
+        XCTAssertNil(store.channel(clientId: channel.clientId))
+    }
+
+    func testInboxCannotBeEditedOrDeleted() throws {
+        let store = try LocalStore.inMemory()
+        let inboxId = store.inbox!.clientId
+        XCTAssertThrowsError(try store.deleteChannel(clientId: inboxId)) { error in
+            XCTAssertEqual(error as? StoreError, .cannotDeleteInbox)
+        }
+        XCTAssertThrowsError(
+            try store.updateChannel(
+                clientId: inboxId,
+                name: "Inbox",
+                folderClientId: nil,
+                tint: .green,
+                symbol: .check
+            )
+        ) { error in
+            XCTAssertEqual(error as? StoreError, .cannotEditInbox)
+        }
+        XCTAssertEqual(store.inbox?.name, "Усе")
+    }
+
     func testAcceptedMutationClearsPendingBadge() throws {
         let store = try LocalStore.inMemory()
         _ = try store.createTask(title: "Inbox")
@@ -111,6 +171,33 @@ final class LLMPickerTests: XCTestCase {
 
     func testMcpIsNotAnInferenceMode() {
         XCTAssertEqual(InferenceMode.allCases.map(\.rawValue), ["onDevice", "lanSidecar", "ownProvider"])
+    }
+}
+
+final class RegisterRequestTests: XCTestCase {
+    func testOmitsEmptyInviteCode() throws {
+        let body = RegisterRequest(
+            email: "admin@home.local",
+            password: "secret1",
+            displayName: "Ярослав",
+            inviteCode: nil
+        )
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(body)) as! [String: Any]
+        XCTAssertNil(json["invite_code"])
+        XCTAssertEqual(json["email"] as? String, "admin@home.local")
+        XCTAssertEqual(json["display_name"] as? String, "Ярослав")
+    }
+
+    func testIncludesInviteCode() throws {
+        let body = RegisterRequest(
+            email: "member@home.local",
+            password: "secret1",
+            displayName: nil,
+            inviteCode: "J5N9XDUY"
+        )
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(body)) as! [String: Any]
+        XCTAssertEqual(json["invite_code"] as? String, "J5N9XDUY")
+        XCTAssertNil(json["display_name"])
     }
 }
 
