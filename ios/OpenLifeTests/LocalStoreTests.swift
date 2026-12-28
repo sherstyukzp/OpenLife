@@ -69,7 +69,7 @@ final class LocalStoreTests: XCTestCase {
     func testUpdateChannelRenamesAndMovesFolder() throws {
         let store = try LocalStore.inMemory()
         let work = try store.createFolder(name: "Робота")
-        let home = try store.createFolder(name: "Дім")
+        let home = try store.createFolder(name: "Особисте")
         let channel = try store.createChannel(
             name: "openlife",
             summary: "Домашній LAN",
