@@ -32,6 +32,8 @@ final class ChatInboxUITests: XCTestCase {
     }
 
     private func composer(in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any)["channelDraft"]
+        let byId = app.descendants(matching: .any)["channelDraft"]
+        if byId.waitForExistence(timeout: 2) { return byId }
+        return app.descendants(matching: .any)["Повідомлення"]
     }
 }

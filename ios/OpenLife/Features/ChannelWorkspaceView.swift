@@ -52,6 +52,7 @@ struct ChannelWorkspaceView: View {
                     drawerButton
                 }
             }
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier(channel.isInbox ? "inboxChat" : "channelChat")
         }
         .preferredColorScheme(.dark)
