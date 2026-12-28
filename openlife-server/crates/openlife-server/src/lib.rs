@@ -8,6 +8,7 @@ pub mod dto;
 pub mod extractors;
 pub mod finance;
 pub mod http;
+pub mod mcp;
 pub mod mdns;
 pub mod models;
 pub mod openapi;
@@ -52,4 +53,5 @@ fn v1_router() -> Router<AppState> {
         .merge(finance::router())
         .merge(ai::router())
         .merge(backup::router())
+        .merge(mcp::router())
 }

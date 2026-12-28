@@ -20,8 +20,8 @@ pub enum AppError {
     },
     #[error("{0}")]
     Validation(String),
-    #[error("Household уже створено")]
-    HouseholdExists,
+    #[error("Потрібне запрошення адміністратора")]
+    InviteRequired,
     #[error("Ще не реалізовано")]
     NotImplemented,
     #[error("{0}")]
@@ -36,7 +36,7 @@ impl AppError {
             Self::NotFound(_) => ErrorCode::NotFound,
             Self::Conflict { .. } => ErrorCode::Conflict,
             Self::Validation(_) => ErrorCode::Validation,
-            Self::HouseholdExists => ErrorCode::HouseholdExists,
+            Self::InviteRequired => ErrorCode::InviteRequired,
             Self::NotImplemented => ErrorCode::NotImplemented,
             Self::Internal(_) => ErrorCode::Internal,
         }
