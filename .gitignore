@@ -4,3 +4,8 @@ Thumbs.db
 .env
 .idea/
 .vscode/
+xcuserdata/
+DerivedData/
+*.xcuserstate
+*.xcresult
+

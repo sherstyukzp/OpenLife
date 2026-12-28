@@ -8,7 +8,7 @@ Home LAN app. **One repository** for the server and every client (Android, iOS, 
 .
 ├── openlife-server/   # LAN backend + `openlife` CLI / MCP stdio
 ├── android/           # Android client (not started)
-├── ios/               # iOS client (not started)
+├── ios/               # iOS client (local SQLite, pairing, delta sync)
 └── clients/           # other clients — chat/TTS
 ```
 
@@ -16,5 +16,5 @@ Home LAN app. **One repository** for the server and every client (Android, iOS, 
 |------|------|
 | [`openlife-server/`](openlife-server/) | First-admin + invite, pairing, productivity CRUD, delta sync, finance, `openlife` CLI. See its README to run. |
 | [`android/`](android/) | Native Android client against `/v1`. |
-| [`ios/`](ios/) | Native iOS client against `/v1`. |
+| [`ios/`](ios/) | Native iOS client: local SQLite, pairing, `/v1` sync, on-device LLM picker. |
 | [`clients/`](clients/) | Extra clients (chat, TTS) that are not the phone apps. |
