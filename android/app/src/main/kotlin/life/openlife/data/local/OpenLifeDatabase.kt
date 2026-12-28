@@ -51,6 +51,25 @@ data class SyncCursorEntity(
     val sinceVersion: Long,
 )
 
+@Entity(tableName = "channel_folders")
+data class ChannelFolderEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val expanded: Boolean,
+    val sortOrder: Long,
+)
+
+@Entity(tableName = "channels")
+data class ChannelEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val description: String?,
+    val folderId: String?,
+    val icon: String,
+    val isDefault: Boolean,
+    val sortOrder: Long,
+)
+
 @Dao
 interface TaskDao {
     @Query(
@@ -103,13 +122,54 @@ interface CursorDao {
     suspend fun upsert(cursor: SyncCursorEntity)
 }
 
+@Dao
+interface ChannelFolderDao {
+    @Query("SELECT * FROM channel_folders ORDER BY sortOrder, name")
+    fun observeAll(): Flow<List<ChannelFolderEntity>>
+
+    @Query("SELECT * FROM channel_folders ORDER BY sortOrder, name")
+    suspend fun listAll(): List<ChannelFolderEntity>
+
+    @Query("SELECT * FROM channel_folders WHERE id = :id")
+    suspend fun get(id: String): ChannelFolderEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(folder: ChannelFolderEntity)
+}
+
+@Dao
+interface ChannelDao {
+    @Query("SELECT * FROM channels ORDER BY sortOrder, name")
+    fun observeAll(): Flow<List<ChannelEntity>>
+
+    @Query("SELECT * FROM channels WHERE id = :id")
+    suspend fun get(id: String): ChannelEntity?
+
+    @Query("SELECT * FROM channels WHERE isDefault = 1 LIMIT 1")
+    suspend fun getDefault(): ChannelEntity?
+
+    @Query("SELECT COUNT(*) FROM channels WHERE folderId = :folderId")
+    suspend fun countInFolder(folderId: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(channel: ChannelEntity)
+}
+
 @Database(
-    entities = [TaskEntity::class, PendingMutationEntity::class, SyncCursorEntity::class],
-    version = 1,
+    entities = [
+        TaskEntity::class,
+        PendingMutationEntity::class,
+        SyncCursorEntity::class,
+        ChannelFolderEntity::class,
+        ChannelEntity::class,
+    ],
+    version = 2,
     exportSchema = false,
 )
 abstract class OpenLifeDatabase : RoomDatabase() {
     abstract fun taskDao(): TaskDao
     abstract fun mutationDao(): MutationDao
     abstract fun cursorDao(): CursorDao
+    abstract fun channelFolderDao(): ChannelFolderDao
+    abstract fun channelDao(): ChannelDao
 }

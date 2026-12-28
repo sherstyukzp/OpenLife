@@ -11,6 +11,7 @@ Native OpenLife client. **UI writes to local SQLite first.** Sync push/pull runs
 | Pairing / first-admin | `POST /v1/auth/register`, `/token`, `/pair/complete` |
 | Delta sync | `POST /v1/sync/push` then `GET /v1/sync/pull` |
 | LLM picker | On-device (default) / LAN sidecar / own keys. No autofailover. |
+| Channels | Top-left menu opens a drawer. Default chat «Усе»; extra channels live in folders. |
 
 Offline at work: add a task → it shows in the local list with «очікує sync». At home (or with Tailscale up) the queue is pushed.
 

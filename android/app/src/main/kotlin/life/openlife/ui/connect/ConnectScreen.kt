@@ -22,10 +22,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import life.openlife.ui.drawer.OpenDrawerButton
 
 @Composable
 fun ConnectScreen(
     vm: ConnectViewModel,
+    onOpenDrawer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by vm.ui.collectAsStateWithLifecycle()
@@ -42,6 +44,7 @@ fun ConnectScreen(
         onLogin = vm::login,
         onPair = vm::pair,
         onSignOut = vm::signOut,
+        onOpenDrawer = onOpenDrawer,
         modifier = modifier,
     )
 }
@@ -61,6 +64,7 @@ fun ConnectScreen(
     onLogin: () -> Unit,
     onPair: () -> Unit,
     onSignOut: () -> Unit,
+    onOpenDrawer: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -68,7 +72,10 @@ fun ConnectScreen(
         color = MaterialTheme.colorScheme.background,
     ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("Дім") })
+        TopAppBar(
+            title = { Text("Дім") },
+            navigationIcon = { OpenDrawerButton(onClick = onOpenDrawer) },
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()

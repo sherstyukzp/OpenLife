@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import life.openlife.data.local.OpenLifeDatabase
 import life.openlife.data.remote.OpenLifeClient
+import life.openlife.data.repo.ChannelRepository
 import life.openlife.data.repo.HostProbe
 import life.openlife.data.repo.NsdDiscovery
 import life.openlife.data.repo.SyncEngine
@@ -42,6 +43,11 @@ class AppContainer(context: Context) {
         taskDao = db.taskDao(),
         mutationDao = db.mutationDao(),
         json = json,
+    )
+
+    val channelRepository: ChannelRepository = ChannelRepository(
+        folderDao = db.channelFolderDao(),
+        channelDao = db.channelDao(),
     )
 
     val syncEngine: SyncEngine = SyncEngine(

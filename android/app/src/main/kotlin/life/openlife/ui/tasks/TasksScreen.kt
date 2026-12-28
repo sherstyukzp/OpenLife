@@ -36,10 +36,12 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import life.openlife.data.repo.LocalTask
+import life.openlife.ui.drawer.OpenDrawerButton
 
 @Composable
 fun TasksScreen(
     vm: TasksViewModel,
+    onOpenDrawer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by vm.ui.collectAsStateWithLifecycle()
@@ -49,6 +51,7 @@ fun TasksScreen(
         onAdd = vm::addDraft,
         onToggle = vm::toggleComplete,
         onSync = vm::syncNow,
+        onOpenDrawer = onOpenDrawer,
         modifier = modifier,
     )
 }
@@ -61,6 +64,7 @@ fun TasksScreen(
     onAdd: () -> Unit,
     onToggle: (LocalTask) -> Unit,
     onSync: () -> Unit,
+    onOpenDrawer: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -70,6 +74,7 @@ fun TasksScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text("Задачі") },
+            navigationIcon = { OpenDrawerButton(onClick = onOpenDrawer) },
             actions = {
                 val status = when {
                     !state.hostReachable -> "Офлайн"

@@ -32,10 +32,12 @@ import life.openlife.data.session.LlmMode
 import life.openlife.data.session.LlmSettings
 import life.openlife.data.session.OwnProviderKind
 import life.openlife.data.session.labelUk
+import life.openlife.ui.drawer.OpenDrawerButton
 
 @Composable
 fun SettingsScreen(
     vm: SettingsViewModel,
+    onOpenDrawer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by vm.ui.collectAsStateWithLifecycle()
@@ -45,6 +47,7 @@ fun SettingsScreen(
         onKind = vm::setKind,
         onApiKey = vm::setApiKey,
         onBaseUrl = vm::setBaseUrl,
+        onOpenDrawer = onOpenDrawer,
         modifier = modifier,
     )
 }
@@ -57,6 +60,7 @@ fun SettingsScreen(
     onKind: (OwnProviderKind) -> Unit,
     onApiKey: (String) -> Unit,
     onBaseUrl: (String) -> Unit,
+    onOpenDrawer: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -64,7 +68,10 @@ fun SettingsScreen(
         color = MaterialTheme.colorScheme.background,
     ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("Асистент") })
+        TopAppBar(
+            title = { Text("Асистент") },
+            navigationIcon = { OpenDrawerButton(onClick = onOpenDrawer) },
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
