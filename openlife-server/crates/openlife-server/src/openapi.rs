@@ -1,6 +1,6 @@
 use crate::dto::{
-    AccountCreate, AccountResponse, HealthResponse, RegisterRequest, TaskCreate, TaskResponse,
-    TokenResponse, TxnCreate, TxnResponse,
+    AccountCreate, AccountResponse, HealthResponse, InviteResponse, MetaResponse, RegisterRequest,
+    TaskCreate, TaskResponse, TokenResponse, TxnCreate, TxnResponse,
 };
 use crate::routers::health::health;
 use crate::routers::tasks::create as create_task;
@@ -14,7 +14,9 @@ use utoipa_swagger_ui::SwaggerUi;
     paths(crate::routers::health::health, crate::routers::tasks::create, crate::finance::create_txn),
     components(schemas(
         HealthResponse,
+        MetaResponse,
         RegisterRequest,
+        InviteResponse,
         TokenResponse,
         TaskCreate,
         TaskResponse,

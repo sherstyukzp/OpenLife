@@ -8,9 +8,6 @@ pub struct Config {
     pub data_dir: PathBuf,
     pub secret_key: String,
     pub mdns: bool,
-    pub bootstrap_email: Option<String>,
-    pub bootstrap_password: Option<String>,
-    pub bootstrap_name: Option<String>,
 }
 
 impl Config {
@@ -31,9 +28,6 @@ impl Config {
             data_dir,
             secret_key,
             mdns,
-            bootstrap_email: std::env::var("BOOTSTRAP_EMAIL").ok(),
-            bootstrap_password: std::env::var("BOOTSTRAP_PASSWORD").ok(),
-            bootstrap_name: std::env::var("BOOTSTRAP_NAME").ok(),
         })
     }
 
@@ -61,9 +55,6 @@ impl Config {
             data_dir: dir.to_path_buf(),
             secret_key: secret.into(),
             mdns: false,
-            bootstrap_email: None,
-            bootstrap_password: None,
-            bootstrap_name: None,
         }
     }
 }
