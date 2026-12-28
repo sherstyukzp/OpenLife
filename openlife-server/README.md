@@ -2,7 +2,7 @@
 
 Axum + SQLite home server for productivity (goals, projects, habits, tasks, notes) and finance (books, accounts, categories, transactions, budgets).
 
-This tree lives in the [OpenLife](https://github.com/sherstyukzp/OpenLife) monorepo. It was copied from [`openlife-server/` in kaizen-server#3](https://github.com/sherstyukzp/kaizen-server/pull/3).
+This tree lives in the [OpenLife](https://github.com/sherstyukzp/OpenLife) monorepo.
 
 ## Run
 

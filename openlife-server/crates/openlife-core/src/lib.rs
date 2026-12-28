@@ -13,7 +13,7 @@ pub use sync::{
     SyncEventType, MAX_PAYLOAD_SIZE_BYTES, MAX_PULL_RECORDS, MAX_RECORDS_PER_BATCH,
 };
 
-/// Release version: `YYYY.MM.DD.HHMM` (Kaizen convention).
+/// Release version: `YYYY.MM.DD.HHMM` (OpenLife convention).
 pub const VERSION: &str = "2026.12.28.1945";
 
 pub const SERVICE_NAME: &str = "openlife";

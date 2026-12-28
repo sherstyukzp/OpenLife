@@ -1,6 +1,6 @@
 # OpenLife
 
-Home LAN app. **One repository** for the server and every client (Android, iOS, later chat/TTS). New work belongs here, not in [kaizen-server](https://github.com/sherstyukzp/kaizen-server).
+Home LAN app. **One repository** for the server and every client (Android, iOS, later chat/TTS). All new work belongs here.
 
 ## Layout
 
@@ -18,5 +18,3 @@ Home LAN app. **One repository** for the server and every client (Android, iOS, 
 | [`android/`](android/) | Native Android client against `/v1`. |
 | [`ios/`](ios/) | Native iOS client against `/v1`. |
 | [`clients/`](clients/) | Extra clients (chat, TTS, CLI) that are not the phone apps. |
-
-The LAN backend tree was copied from [kaizen-server#3](https://github.com/sherstyukzp/kaizen-server/pull/3) (`openlife-server/` on `cursor/rust-lan-backend-34ef`).
