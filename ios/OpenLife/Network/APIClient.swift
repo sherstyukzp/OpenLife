@@ -47,7 +47,7 @@ struct APIClient: Sendable {
         inviteCode: String?
     ) async throws -> TokenResponse {
         let trimmedInvite = inviteCode?.trimmingCharacters(in: .whitespacesAndNewlines)
-        try await post(baseURL + "/v1/auth/register", body: RegisterRequest(
+        return try await post(baseURL + "/v1/auth/register", body: RegisterRequest(
             email: email,
             password: password,
             displayName: displayName,
