@@ -1,0 +1,43 @@
+use crate::dto::{HealthResponse, MetaResponse};
+use crate::http::AppError;
+use crate::state::AppState;
+use axum::extract::State;
+use axum::routing::get;
+use axum::{Json, Router};
+use openlife_core::{SERVICE_NAME, VERSION};
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/health", get(health))
+        .route("/readyz", get(readyz))
+        .route("/v1/meta", get(meta))
+}
+
+#[utoipa::path(get, path = "/health", responses((status = 200, body = HealthResponse)))]
+pub async fn health() -> Json<HealthResponse> {
+    Json(HealthResponse {
+        status: "ok".into(),
+        version: VERSION.into(),
+    })
+}
+
+async fn readyz(State(state): State<AppState>) -> Result<Json<HealthResponse>, AppError> {
+    sqlx::query("SELECT 1").execute(&state.pool).await?;
+    let marker = state.config.data_dir.join(".readyz");
+    tokio::fs::write(&marker, b"ok")
+        .await
+        .map_err(|e| AppError::Internal(e.to_string()))?;
+    Ok(Json(HealthResponse {
+        status: "ok".into(),
+        version: VERSION.into(),
+    }))
+}
+
+async fn meta() -> Json<MetaResponse> {
+    Json(MetaResponse {
+        name: SERVICE_NAME.into(),
+        version: VERSION.into(),
+        lan: true,
+        pairing: true,
+    })
+}
