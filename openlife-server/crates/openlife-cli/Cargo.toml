@@ -1,0 +1,25 @@
+[package]
+name = "openlife-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "OpenLife thin HTTP client and MCP stdio"
+
+[[bin]]
+name = "openlife"
+path = "src/main.rs"
+
+[[bin]]
+name = "openlife-mcp"
+path = "src/mcp_bin.rs"
+
+[dependencies]
+openlife-core.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+dirs.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["io-std", "io-util"] }

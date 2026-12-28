@@ -70,5 +70,5 @@ pub async fn complete(
     .bind(&ts)
     .execute(&state.pool)
     .await?;
-    crate::auth::jwt::issue_pair(&state.config.secret_key, &user_id, Some(body.device_id))
+    crate::auth::issue_for_user(state, &user_id, Some(body.device_id)).await
 }

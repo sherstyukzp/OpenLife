@@ -1,3 +1,4 @@
+use crate::auth;
 use crate::dto::{HealthResponse, MetaResponse};
 use crate::http::AppError;
 use crate::state::AppState;
@@ -33,11 +34,14 @@ async fn readyz(State(state): State<AppState>) -> Result<Json<HealthResponse>, A
     }))
 }
 
-async fn meta() -> Json<MetaResponse> {
-    Json(MetaResponse {
+async fn meta(State(state): State<AppState>) -> Result<Json<MetaResponse>, AppError> {
+    let has_admin = auth::admin_count(&state).await? > 0;
+    Ok(Json(MetaResponse {
         name: SERVICE_NAME.into(),
         version: VERSION.into(),
         lan: true,
         pairing: true,
-    })
+        setup_required: !has_admin,
+        has_admin,
+    }))
 }

@@ -8,6 +8,7 @@ pub struct UserRow {
     pub display_name: Option<String>,
     pub created_at: String,
     pub updated_at: String,
+    pub role: String,
 }
 
 #[derive(Debug, Clone, FromRow)]

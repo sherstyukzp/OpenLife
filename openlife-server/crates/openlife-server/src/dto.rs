@@ -13,6 +13,8 @@ pub struct MetaResponse {
     pub version: String,
     pub lan: bool,
     pub pairing: bool,
+    pub setup_required: bool,
+    pub has_admin: bool,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -20,6 +22,25 @@ pub struct RegisterRequest {
     pub email: String,
     pub password: String,
     pub display_name: Option<String>,
+    pub invite_code: Option<String>,
+    pub device_id: Option<String>,
+    pub device_name: Option<String>,
+    pub platform: Option<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct InviteResponse {
+    pub code: String,
+    pub expires_in: i64,
+    pub qr_payload: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct UserListItem {
+    pub id: String,
+    pub email: String,
+    pub role: String,
+    pub created_at: String,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -585,5 +606,6 @@ pub struct UserMeResponse {
     pub id: String,
     pub email: String,
     pub display_name: Option<String>,
+    pub role: String,
     pub created_at: String,
 }
