@@ -17,15 +17,13 @@ Listens on `0.0.0.0:8787`. Data: `./data/openlife.sqlite3`. Backup copies go to 
 - Health: `GET /health`
 - Ready: `GET /readyz`
 - OpenAPI: `/docs` and `/openapi.json`
-- Meta: `GET /v1/meta` (`setup_required`, `has_admin`)
-- First user (admin): `POST /v1/auth/register` with no invite
-- Later users: admin `POST /v1/auth/invite`, then `POST /v1/auth/register` with `invite_code`
+- Meta: `GET /v1/meta` (`setup_required`; `has_admin` is true once any user exists)
+- First user creates the house: `POST /v1/auth/register`
+- Later users register the same way (no invite). Every registered user has the same rights.
 - Pairing (second device of the same user): `POST /v1/auth/pair/start` then `POST /v1/auth/pair/complete`
 - LAN discovery: mDNS `_openlife._tcp` as `openlife.local`
 - CLI: `cargo run -p openlife-cli` (interactive prompt) or `cargo run -p openlife-cli -- health` / `tasks list`
 - MCP: `openlife mcp` (stdio JSON-RPC; `OPENLIFE_URL` + `OPENLIFE_API_KEY`)
-
-On the mini-PC, `openlife-server invite` prints an invite code without HTTP (needs an admin already).
 
 iOS App Transport Security: allow HTTP for `openlife.local` or put TLS in front.
 

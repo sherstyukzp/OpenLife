@@ -1,12 +1,11 @@
-pub mod invite;
 pub mod jwt;
 pub mod pairing;
 
 use crate::dto::{
-    ApiKeyCreate, ApiKeyCreated, ApiKeyListItem, InviteResponse, LoginRequest, PairCompleteRequest,
+    ApiKeyCreate, ApiKeyCreated, ApiKeyListItem, LoginRequest, PairCompleteRequest,
     PairStartResponse, RefreshRequest, RegisterRequest, TokenResponse, UserListItem,
 };
-use crate::extractors::{AdminUser, AuthUser};
+use crate::extractors::AuthUser;
 use crate::http::AppError;
 use crate::state::AppState;
 use crate::util::{new_id, now};
@@ -15,7 +14,6 @@ use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use axum::extract::{Path, State};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
-use openlife_core::{ROLE_ADMIN, ROLE_MEMBER};
 use rand::Rng;
 use sha2::{Digest, Sha256};
 use sqlx::{Sqlite, Transaction};
@@ -27,8 +25,6 @@ pub fn router() -> Router<AppState> {
         .route("/auth/register", post(register))
         .route("/auth/token", post(token))
         .route("/auth/refresh", post(refresh))
-        .route("/auth/invite", post(create_invite))
-        .route("/auth/invite/{code}", delete(revoke_invite))
         .route("/auth/users", get(list_users))
         .route("/auth/pair/start", post(pair_start))
         .route("/auth/pair/complete", post(pair_complete))
@@ -58,25 +54,19 @@ pub async fn user_count(state: &AppState) -> Result<i64, AppError> {
     Ok(n)
 }
 
-pub async fn admin_count(state: &AppState) -> Result<i64, AppError> {
-    let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users WHERE role = ?")
-        .bind(ROLE_ADMIN)
-        .fetch_one(&state.pool)
-        .await?;
-    Ok(n)
-}
-
 pub async fn issue_for_user(
     state: &AppState,
     user_id: &str,
     device_id: Option<String>,
 ) -> Result<TokenResponse, AppError> {
-    let (role,): (String,) = sqlx::query_as("SELECT role FROM users WHERE id = ?")
+    let exists: Option<(i64,)> = sqlx::query_as("SELECT 1 FROM users WHERE id = ? LIMIT 1")
         .bind(user_id)
         .fetch_optional(&state.pool)
-        .await?
-        .ok_or_else(|| AppError::Unauthorized("Невалідний токен".into()))?;
-    jwt::issue_pair(&state.config.secret_key, user_id, &role, device_id)
+        .await?;
+    if exists.is_none() {
+        return Err(AppError::Unauthorized("Невалідний токен".into()));
+    }
+    jwt::issue_pair(&state.config.secret_key, user_id, device_id)
 }
 
 async fn insert_device(
@@ -125,28 +115,9 @@ pub async fn register_user(
     let ts = now();
     let hash = hash_password(&body.password)?;
     let mut tx = state.pool.begin().await?;
-    let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users")
-        .fetch_one(&mut *tx)
-        .await?;
-    let invite_code = body
-        .invite_code
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned);
-    let role = if n == 0 {
-        ROLE_ADMIN
-    } else {
-        let Some(code) = invite_code.as_deref() else {
-            return Err(AppError::InviteRequired);
-        };
-        invite::require_open(&mut tx, code).await?;
-        ROLE_MEMBER
-    };
-
     sqlx::query(
-        "INSERT INTO users (id, email, hashed_password, display_name, created_at, updated_at, role)
-         VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO users (id, email, hashed_password, display_name, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)",
     )
     .bind(&user_id)
     .bind(&email)
@@ -154,7 +125,6 @@ pub async fn register_user(
     .bind(&body.display_name)
     .bind(&ts)
     .bind(&ts)
-    .bind(role)
     .execute(&mut *tx)
     .await?;
     sqlx::query(
@@ -167,11 +137,6 @@ pub async fn register_user(
     .execute(&mut *tx)
     .await?;
     crate::finance::insert_default_book(&mut tx, &user_id).await?;
-    if role == ROLE_MEMBER {
-        if let Some(code) = invite_code.as_deref() {
-            invite::consume(&mut tx, code, &user_id).await?;
-        }
-    }
 
     let device_id = body
         .device_id
@@ -193,7 +158,6 @@ pub async fn register_user(
     jwt::issue_pair(
         &state.config.secret_key,
         &user_id,
-        role,
         device_id.map(ToOwned::to_owned),
     )
 }
@@ -224,7 +188,6 @@ async fn token(
     Ok(Json(jwt::issue_pair(
         &state.config.secret_key,
         &row.id,
-        &row.role,
         None,
     )?))
 }
@@ -239,26 +202,9 @@ async fn refresh(
     ))
 }
 
-async fn create_invite(
-    State(state): State<AppState>,
-    admin: AdminUser,
-) -> Result<Json<InviteResponse>, AppError> {
-    let resp = invite::start(&state, &admin.0.id).await?;
-    Ok(Json(resp))
-}
-
-async fn revoke_invite(
-    State(state): State<AppState>,
-    _admin: AdminUser,
-    Path(code): Path<String>,
-) -> Result<Json<serde_json::Value>, AppError> {
-    invite::revoke(&state, &code).await?;
-    Ok(Json(serde_json::json!({ "revoked": true })))
-}
-
 async fn list_users(
     State(state): State<AppState>,
-    _admin: AdminUser,
+    _user: AuthUser,
 ) -> Result<Json<Vec<UserListItem>>, AppError> {
     let rows = sqlx::query_as::<_, (String, String, String, String)>(
         "SELECT id, email, role, created_at FROM users ORDER BY created_at ASC",

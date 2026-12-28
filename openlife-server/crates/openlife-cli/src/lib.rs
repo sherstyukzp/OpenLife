@@ -39,7 +39,7 @@ enum Commands {
         email: String,
         #[arg(long)]
         password: String,
-        #[arg(long)]
+        #[arg(long, hide = true)]
         invite: Option<String>,
         #[arg(long)]
         name: Option<String>,
@@ -48,7 +48,6 @@ enum Commands {
         #[arg(long, default_value = "cli")]
         name: String,
     },
-    Invite,
     Me,
     Users,
     Mcp,
@@ -483,7 +482,6 @@ pub(crate) async fn exec(session: &mut Session, command: Commands) -> Result<Val
             session.save_api_key(&created)?;
             Ok(created)
         }
-        Commands::Invite => session.invite().await,
         Commands::Me => session.call("get_me", json!({})).await,
         Commands::Users => session.call("list_users", json!({})).await,
         Commands::Tasks(cmd) => exec_tasks(session, cmd).await,

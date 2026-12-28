@@ -9,7 +9,6 @@ pub enum ErrorCode {
     NotFound,
     Conflict,
     Validation,
-    InviteRequired,
     NotImplemented,
     Internal,
 }
@@ -22,7 +21,6 @@ impl ErrorCode {
             Self::NotFound => "not_found",
             Self::Conflict => "conflict",
             Self::Validation => "validation",
-            Self::InviteRequired => "invite_required",
             Self::NotImplemented => "not_implemented",
             Self::Internal => "internal",
         }
@@ -31,7 +29,7 @@ impl ErrorCode {
     pub fn status(self) -> u16 {
         match self {
             Self::Unauthorized => 401,
-            Self::Forbidden | Self::InviteRequired => 403,
+            Self::Forbidden => 403,
             Self::NotFound => 404,
             Self::Conflict => 409,
             Self::Validation => 422,

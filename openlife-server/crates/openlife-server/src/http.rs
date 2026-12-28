@@ -20,8 +20,6 @@ pub enum AppError {
     },
     #[error("{0}")]
     Validation(String),
-    #[error("Потрібне запрошення адміністратора")]
-    InviteRequired,
     #[error("Ще не реалізовано")]
     NotImplemented,
     #[error("{0}")]
@@ -36,7 +34,6 @@ impl AppError {
             Self::NotFound(_) => ErrorCode::NotFound,
             Self::Conflict { .. } => ErrorCode::Conflict,
             Self::Validation(_) => ErrorCode::Validation,
-            Self::InviteRequired => ErrorCode::InviteRequired,
             Self::NotImplemented => ErrorCode::NotImplemented,
             Self::Internal(_) => ErrorCode::Internal,
         }

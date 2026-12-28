@@ -14,6 +14,7 @@ pub struct MetaResponse {
     pub lan: bool,
     pub pairing: bool,
     pub setup_required: bool,
+    /// Compatibility field: true once any user exists (there is no admin role).
     pub has_admin: bool,
 }
 
@@ -22,17 +23,12 @@ pub struct RegisterRequest {
     pub email: String,
     pub password: String,
     pub display_name: Option<String>,
+    /// Ignored. Kept so older clients can still POST this field.
+    #[serde(default)]
     pub invite_code: Option<String>,
     pub device_id: Option<String>,
     pub device_name: Option<String>,
     pub platform: Option<String>,
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-pub struct InviteResponse {
-    pub code: String,
-    pub expires_in: i64,
-    pub qr_payload: String,
 }
 
 #[derive(Debug, Serialize, ToSchema)]

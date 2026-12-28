@@ -14,7 +14,6 @@ pub(crate) enum Line {
         password: Option<String>,
     },
     Register {
-        invite: Option<String>,
         email: Option<String>,
         password: Option<String>,
     },
@@ -30,11 +29,9 @@ pub(crate) fn help_text() -> &'static str {
 Команди (можна з /):
   health                            GET /health
   login [email] [password]          POST /v1/auth/token
-  register [email] [password]       перший admin, POST /v1/auth/register
-  register invite <код> [...]       учасник за запрошенням
-  invite                            POST /v1/auth/invite (admin)
+  register [email] [password]       POST /v1/auth/register (будь-який користувач)
   me                                GET /v1/users/me
-  users                             GET /v1/auth/users (admin)
+  users                             GET /v1/auth/users
   api-key [--name cli]              POST /v1/auth/api-keys
 
   goals list|get|add|update|delete|progress|logs
@@ -142,7 +139,6 @@ pub(crate) fn parse_line(line: &str) -> Line {
             Line::Login { email, password }
         }
         "register" => parse_register(parts),
-        "invite" => Line::Cmd(Commands::Invite),
         "me" => Line::Cmd(Commands::Me),
         "users" => Line::Cmd(Commands::Users),
         "api-key" | "apikey" => {
@@ -164,28 +160,10 @@ pub(crate) fn parse_line(line: &str) -> Line {
     }
 }
 
-fn parse_register(mut parts: Vec<String>) -> Line {
-    let invite = if parts
-        .first()
-        .map(|s| s.eq_ignore_ascii_case("invite"))
-        .unwrap_or(false)
-    {
-        parts.remove(0);
-        if parts.is_empty() {
-            None
-        } else {
-            Some(parts.remove(0))
-        }
-    } else {
-        None
-    };
+fn parse_register(parts: Vec<String>) -> Line {
     let email = parts.first().cloned();
     let password = parts.get(1).cloned();
-    Line::Register {
-        invite,
-        email,
-        password,
-    }
+    Line::Register { email, password }
 }
 
 fn pop_action(parts: &mut Vec<String>) -> Option<String> {
@@ -806,34 +784,13 @@ pub(crate) async fn run(cli_url: Option<String>, json: bool) -> Result<()> {
                 let result = session.login(&email, &password).await;
                 exec_print(&session, result);
             }
-            Line::Register {
-                invite,
-                email,
-                password,
-            } => {
-                let invite = if line_wants_invite(&line) {
-                    match invite.filter(|s| !s.is_empty()) {
-                        Some(code) => Some(code),
-                        None => {
-                            let code = prompt(&mut stdin, &mut stdout, "invite").await?;
-                            if code.is_empty() {
-                                write_line(&mut stdout, "потрібен код запрошення").await?;
-                                continue;
-                            }
-                            Some(code)
-                        }
-                    }
-                } else {
-                    None
-                };
+            Line::Register { email, password } => {
                 let Some((email, password)) =
                     take_creds(&mut stdin, &mut stdout, email, password).await?
                 else {
                     continue;
                 };
-                let result = session
-                    .register(&email, &password, invite.as_deref(), None)
-                    .await;
+                let result = session.register(&email, &password, None, None).await;
                 exec_print(&session, result);
             }
             Line::Cmd(cmd) => {
@@ -843,16 +800,6 @@ pub(crate) async fn run(cli_url: Option<String>, json: bool) -> Result<()> {
         }
     }
     Ok(())
-}
-
-fn line_wants_invite(line: &str) -> bool {
-    let raw = line.trim().strip_prefix('/').unwrap_or(line.trim());
-    let mut parts = raw.split_whitespace();
-    matches!(
-        (parts.next(), parts.next()),
-        (Some(cmd), Some(sub))
-            if cmd.eq_ignore_ascii_case("register") && sub.eq_ignore_ascii_case("invite")
-    )
 }
 
 fn exec_print(session: &Session, result: Result<serde_json::Value>) {
@@ -923,19 +870,10 @@ mod tests {
     }
 
     #[test]
-    fn register_first_admin_and_invite() {
+    fn register_parses_email_and_password() {
         assert_eq!(
             parse_line("register a@b.c secret1"),
             Line::Register {
-                invite: None,
-                email: Some("a@b.c".into()),
-                password: Some("secret1".into()),
-            }
-        );
-        assert_eq!(
-            parse_line("register invite ABC a@b.c secret1"),
-            Line::Register {
-                invite: Some("ABC".into()),
                 email: Some("a@b.c".into()),
                 password: Some("secret1".into()),
             }
@@ -1024,7 +962,6 @@ mod tests {
             "health",
             "login",
             "register",
-            "invite",
             "me",
             "goals list",
             "projects list",
