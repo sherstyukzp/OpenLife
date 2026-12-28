@@ -208,28 +208,26 @@ final class LocalStore {
     }
 
     func markMutation(mutationId: String, status: MutationSyncStatus, serverVersion: Int64?) throws {
+        let rows = try db.query(
+            "SELECT client_id, entity_type FROM pending_mutations WHERE mutation_id = ?",
+            binds: [.text(mutationId)]
+        )
         if status == .synced {
             try db.run(
                 "DELETE FROM pending_mutations WHERE mutation_id = ?",
                 binds: [.text(mutationId)]
             )
-        } else {
-            try db.run(
-                "UPDATE pending_mutations SET status = ? WHERE mutation_id = ?",
-                binds: [.text(status.rawValue), .text(mutationId)]
-            )
-        }
-        if status == .synced, let serverVersion {
-            let rows = try db.query(
-                "SELECT client_id, entity_type FROM pending_mutations WHERE mutation_id = ?",
-                binds: [.text(mutationId)]
-            )
-            if let row = rows.first, row.required("entity_type") == "task" {
+            if let serverVersion, let row = rows.first, row.required("entity_type") == "task" {
                 try db.run(
                     "UPDATE tasks SET version = ?, base_version = ? WHERE client_id = ?",
                     binds: [.int(serverVersion), .int(serverVersion), .text(row.required("client_id"))]
                 )
             }
+        } else {
+            try db.run(
+                "UPDATE pending_mutations SET status = ? WHERE mutation_id = ?",
+                binds: [.text(status.rawValue), .text(mutationId)]
+            )
         }
         try reload()
     }
