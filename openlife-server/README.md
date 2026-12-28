@@ -22,7 +22,7 @@ Listens on `0.0.0.0:8787`. Data: `./data/openlife.sqlite3`. Backup copies go to 
 - Later users: admin `POST /v1/auth/invite`, then `POST /v1/auth/register` with `invite_code`
 - Pairing (second device of the same user): `POST /v1/auth/pair/start` then `POST /v1/auth/pair/complete`
 - LAN discovery: mDNS `_openlife._tcp` as `openlife.local`
-- CLI: `cargo run -p openlife-cli -- health` / `tasks list`
+- CLI: `cargo run -p openlife-cli` (interactive prompt) or `cargo run -p openlife-cli -- health` / `tasks list`
 - MCP: `openlife mcp` (stdio JSON-RPC; `OPENLIFE_URL` + `OPENLIFE_API_KEY`)
 
 On the mini-PC, `openlife-server invite` prints an invite code without HTTP (needs an admin already).
