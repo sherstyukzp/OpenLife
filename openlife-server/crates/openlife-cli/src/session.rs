@@ -85,7 +85,6 @@ impl Session {
         Ok(json!({
             "ok": true,
             "email": email,
-            "invite": invite.is_some(),
         }))
     }
 
@@ -97,11 +96,6 @@ impl Session {
             .map(str::to_owned);
         config::save(&self.creds)?;
         self.reload_client()
-    }
-
-    pub(crate) async fn invite(&self) -> Result<Value> {
-        self.client.require_auth()?;
-        self.client.post("/v1/auth/invite", &json!({})).await
     }
 
     pub(crate) async fn call(&self, tool: &str, args: Value) -> Result<Value> {

@@ -14,6 +14,7 @@ pub struct Claims {
     pub typ: String,
     pub exp: usize,
     pub iat: usize,
+    /// Present on older tokens; ignored for authorization.
     #[serde(default)]
     pub role: String,
     #[serde(default)]
@@ -49,7 +50,6 @@ fn decode_token(secret: &str, token: &str) -> Result<Claims, AppError> {
 pub fn issue_pair(
     secret: &str,
     user_id: &str,
-    role: &str,
     device_id: Option<String>,
 ) -> Result<TokenResponse, AppError> {
     let iat = now_ts() as usize;
@@ -58,7 +58,7 @@ pub fn issue_pair(
         typ: "access".into(),
         exp: iat + ACCESS_SECS as usize,
         iat,
-        role: role.into(),
+        role: String::new(),
         device_id: device_id.clone(),
     };
     let refresh = Claims {
@@ -66,7 +66,7 @@ pub fn issue_pair(
         typ: "refresh".into(),
         exp: iat + REFRESH_SECS as usize,
         iat,
-        role: role.into(),
+        role: String::new(),
         device_id,
     };
     Ok(TokenResponse {

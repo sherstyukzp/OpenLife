@@ -275,7 +275,7 @@ async fn get_auth(app: &axum::Router, uri: &str, token: &str) -> (StatusCode, Va
 }
 
 #[tokio::test]
-async fn first_admin_then_invite_second_user() {
+async fn second_user_registers_without_invite_and_shares_endpoints() {
     let app = app().await;
 
     let res = app
@@ -296,63 +296,60 @@ async fn first_admin_then_invite_second_user() {
         &app,
         "/v1/auth/register",
         None,
-        json!({"email":"admin@home.local","password":"secret1"}),
+        json!({"email":"first@home.local","password":"secret1"}),
     )
     .await;
     assert_eq!(status, 200, "{tokens:?}");
-    let admin = tokens["access_token"].as_str().unwrap();
+    let first = tokens["access_token"].as_str().unwrap();
 
-    let (status, body) = post(
+    let (status, second_tokens) = post(
         &app,
         "/v1/auth/register",
         None,
-        json!({"email":"other@home.local","password":"secret1"}),
+        json!({"email":"second@home.local","password":"secret1"}),
     )
     .await;
-    assert_eq!(status, 403, "{body:?}");
-    assert_eq!(body["error"]["code"], "invite_required");
+    assert_eq!(status, 200, "{second_tokens:?}");
+    let second = second_tokens["access_token"].as_str().unwrap();
 
-    let (status, invite) = post(&app, "/v1/auth/invite", Some(admin), json!({})).await;
-    assert_eq!(status, 200, "{invite:?}");
-    let code = invite["code"].as_str().unwrap();
-    assert!(!code.is_empty());
+    let (status, invite) = post(&app, "/v1/auth/invite", Some(first), json!({})).await;
+    assert_eq!(status, 404, "{invite:?}");
 
-    let (status, member_tokens) = post(
-        &app,
-        "/v1/auth/register",
-        None,
-        json!({
-            "email":"member@home.local",
-            "password":"secret1",
-            "invite_code": code
-        }),
-    )
-    .await;
-    assert_eq!(status, 200, "{member_tokens:?}");
-    let member = member_tokens["access_token"].as_str().unwrap();
-
-    let (status, users) = get_auth(&app, "/v1/auth/users", admin).await;
+    let (status, users_first) = get_auth(&app, "/v1/auth/users", first).await;
     assert_eq!(status, 200);
-    assert_eq!(users.as_array().unwrap().len(), 2);
+    assert_eq!(users_first.as_array().unwrap().len(), 2);
 
-    let (status, forbidden) = get_auth(&app, "/v1/auth/users", member).await;
-    assert_eq!(status, 403, "{forbidden:?}");
+    let (status, users_second) = get_auth(&app, "/v1/auth/users", second).await;
+    assert_eq!(status, 200, "{users_second:?}");
+    assert_eq!(users_second.as_array().unwrap().len(), 2);
 
     let (status, _) = post(
         &app,
         "/v1/tasks",
-        Some(admin),
-        json!({"title":"Admin only","is_inbox":true}),
+        Some(first),
+        json!({"title":"First task","is_inbox":true}),
     )
     .await;
     assert_eq!(status, 200);
-    let (status, member_tasks) = get_auth(&app, "/v1/tasks", member).await;
+    let (status, _) = post(
+        &app,
+        "/v1/tasks",
+        Some(second),
+        json!({"title":"Second task","is_inbox":true}),
+    )
+    .await;
     assert_eq!(status, 200);
-    assert_eq!(member_tasks.as_array().unwrap().len(), 0);
 
-    let (status, me) = get_auth(&app, "/v1/users/me", member).await;
+    let (status, first_tasks) = get_auth(&app, "/v1/tasks", first).await;
     assert_eq!(status, 200);
-    assert_eq!(me["role"], "member");
+    assert_eq!(first_tasks.as_array().unwrap().len(), 1);
+    let (status, second_tasks) = get_auth(&app, "/v1/tasks", second).await;
+    assert_eq!(status, 200);
+    assert_eq!(second_tasks.as_array().unwrap().len(), 1);
+
+    let (status, me) = get_auth(&app, "/v1/users/me", second).await;
+    assert_eq!(status, 200);
+    assert_eq!(me["email"], "second@home.local");
 }
 
 #[tokio::test]

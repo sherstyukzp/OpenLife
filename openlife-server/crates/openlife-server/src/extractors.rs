@@ -3,24 +3,15 @@ use crate::state::AppState;
 use axum::extract::FromRequestParts;
 use axum::http::header::{HeaderName, AUTHORIZATION};
 use axum::http::request::Parts;
-use openlife_core::ROLE_ADMIN;
 use sha2::{Digest, Sha256};
 
 #[derive(Debug, Clone)]
 pub struct AuthUser {
     pub id: String,
     pub device_id: Option<String>,
+    /// Kept on the JWT claim for existing tokens; unused for authorization.
     pub role: String,
 }
-
-impl AuthUser {
-    pub fn is_admin(&self) -> bool {
-        self.role == ROLE_ADMIN
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct AdminUser(pub AuthUser);
 
 impl FromRequestParts<AppState> for AuthUser {
     type Rejection = AppError;
@@ -29,7 +20,7 @@ impl FromRequestParts<AppState> for AuthUser {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        let mut user = if let Some(api_key) = parts
+        let user = if let Some(api_key) = parts
             .headers
             .get(HeaderName::from_static("x-api-key"))
             .and_then(|v| v.to_str().ok())
@@ -46,32 +37,17 @@ impl FromRequestParts<AppState> for AuthUser {
                 .ok_or_else(|| AppError::Unauthorized("Невалідний токен".into()))?;
             crate::auth::jwt::decode_access(&state.config.secret_key, token)?
         };
-        user.role = load_role(state, &user.id).await?;
+        ensure_user(state, &user.id).await?;
         Ok(user)
     }
 }
 
-impl FromRequestParts<AppState> for AdminUser {
-    type Rejection = AppError;
-
-    async fn from_request_parts(
-        parts: &mut Parts,
-        state: &AppState,
-    ) -> Result<Self, Self::Rejection> {
-        let user = AuthUser::from_request_parts(parts, state).await?;
-        if !user.is_admin() {
-            return Err(AppError::Forbidden("Лише адміністратор".into()));
-        }
-        Ok(AdminUser(user))
-    }
-}
-
-async fn load_role(state: &AppState, user_id: &str) -> Result<String, AppError> {
-    let row = sqlx::query_as::<_, (String,)>("SELECT role FROM users WHERE id = ?")
+async fn ensure_user(state: &AppState, user_id: &str) -> Result<(), AppError> {
+    let row = sqlx::query_as::<_, (i64,)>("SELECT 1 FROM users WHERE id = ? LIMIT 1")
         .bind(user_id)
         .fetch_optional(&state.pool)
         .await?;
-    row.map(|r| r.0)
+    row.map(|_| ())
         .ok_or_else(|| AppError::Unauthorized("Невалідний токен".into()))
 }
 
