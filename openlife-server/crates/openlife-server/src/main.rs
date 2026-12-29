@@ -21,9 +21,10 @@ async fn load_state() -> Result<AppState> {
     let cfg = Config::from_env()?;
     std::fs::create_dir_all(&cfg.data_dir).context("create data dir")?;
     std::fs::create_dir_all(cfg.backup_dir()).context("create backup dir")?;
+    std::fs::create_dir_all(cfg.models_dir()).context("create models dir")?;
     let pool = db::connect(&cfg.database_path()).await?;
     db::migrate(&pool).await?;
-    Ok(AppState { pool, config: cfg })
+    Ok(AppState::new(pool, cfg))
 }
 
 async fn run_serve() -> Result<()> {

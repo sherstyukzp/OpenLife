@@ -12,7 +12,7 @@ cp .env.example .env
 cargo run -p openlife-server
 ```
 
-Listens on `0.0.0.0:8787`. Data: `./data/openlife.sqlite3`. Backup copies go to `./data/backups/` (`POST /v1/backup` while signed in, plus a daily copy).
+Listens on `0.0.0.0:8787`. Data: `./data/openlife.sqlite3`. Backup copies go to `./data/backups/` (`POST /v1/backup` while signed in, plus a daily copy). Voice and command/NLU artifacts live in `./data/models/` (`GET`/`PUT /v1/models…`). The process stores and serves those files; it does not train or run them.
 
 - Health: `GET /health`
 - Ready: `GET /readyz`
@@ -28,6 +28,13 @@ Listens on `0.0.0.0:8787`. Data: `./data/openlife.sqlite3`. Backup copies go to 
 iOS App Transport Security: allow HTTP for `openlife.local` or put TLS in front.
 
 The server does **not** run an LLM. `POST /v1/chat/completions` and `POST /v1/speech` return 501. `GET /v1/ai/config` says inference is on the client. `GET`/`PUT`/`DELETE /v1/ai/key` stores an optional provider API key for phones to fetch. HTTP MCP `POST /v1/mcp` is a 501 placeholder; use stdio.
+
+On-device models (any signed-in user):
+
+- `GET /v1/models` — versioned catalog (`command` and `voice`)
+- `GET /v1/models/{kind}/{version}/{filename}` — download
+- `PUT /v1/models/{kind}/{version}/{filename}` — upload/replace (optional headers `x-openlife-format`, `x-openlife-level`, `x-openlife-role`)
+- CLI: `openlife models list`, `openlife models put command light_2026.12.29 ./nlu.int8.onnx`, `openlife models get … -o ./out`
 
 ## systemd (default on Ubuntu mini-PC)
 

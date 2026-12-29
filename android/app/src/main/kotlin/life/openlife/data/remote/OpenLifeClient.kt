@@ -119,6 +119,30 @@ data class AiConfigResponse(
     @SerialName("stores_key") val storesKey: Boolean = true,
 )
 
+@Serializable
+data class ModelCatalog(
+    val models: List<ModelRelease> = emptyList(),
+)
+
+@Serializable
+data class ModelRelease(
+    val kind: String,
+    val version: String,
+    val format: Int? = null,
+    val level: Int? = null,
+    val role: String? = null,
+    val latest: Boolean = false,
+    val files: List<ModelFile> = emptyList(),
+)
+
+@Serializable
+data class ModelFile(
+    val name: String,
+    val bytes: Long,
+    val sha256: String,
+    val path: String,
+)
+
 class ApiException(val code: Int, message: String) : RuntimeException(message)
 
 class OpenLifeClient(
@@ -154,6 +178,9 @@ class OpenLifeClient(
 
     suspend fun aiConfig(base: String, token: String): AiConfigResponse =
         get(base, "/v1/ai/config", token)
+
+    suspend fun listModels(base: String, token: String): ModelCatalog =
+        get(base, "/v1/models", token)
 
     suspend fun pull(
         base: String,

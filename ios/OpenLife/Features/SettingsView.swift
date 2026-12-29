@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Bindable var llm: LLMSettingsStore
     @Bindable var sync: SyncEngine
     @Bindable var store: LocalStore
+    @Bindable private var models = ModelStore.shared
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -12,6 +13,7 @@ struct SettingsView: View {
             Form {
                 hostSection
                 syncSection
+                modelsSection
                 llmSection
                 ownProviderSection
                 accountSection
@@ -54,6 +56,30 @@ struct SettingsView: View {
                 Task { await sync.syncNow(store: store, session: session) }
             }
             .disabled(sync.isSyncing)
+        }
+    }
+
+    private var modelsSection: some View {
+        Section("Моделі") {
+            if models.installed.isEmpty {
+                Text("Голосова й командна моделі ще не завантажені")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(models.installed) { item in
+                    LabeledContent(item.kind) {
+                        Text(item.version).font(.caption.monospaced())
+                    }
+                }
+            }
+            if let message = models.lastMessage {
+                Text(message).font(.footnote).foregroundStyle(.secondary)
+            }
+            Button(models.isPulling ? "Завантаження…" : "Оновити з сервера") {
+                Task { await models.pull(baseURL: sync.lastHost, token: session.accessToken) }
+            }
+            .disabled(models.isPulling)
+            .accessibilityIdentifier("refreshModels")
         }
     }
 

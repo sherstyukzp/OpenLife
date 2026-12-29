@@ -39,6 +39,10 @@ impl Config {
         self.data_dir.join("backups")
     }
 
+    pub fn models_dir(&self) -> PathBuf {
+        self.data_dir.join("models")
+    }
+
     pub fn port(&self) -> u16 {
         self.bind_addr
             .rsplit(':')

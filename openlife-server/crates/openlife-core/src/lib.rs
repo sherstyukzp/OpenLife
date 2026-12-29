@@ -11,12 +11,13 @@ pub use ids::{ClientId, DeviceId, UserId};
 pub use money::{Currency, MinorUnits};
 pub use sync::{
     Conflict, MutationStatus, PullResponse, PushRecord, PushRequest, PushResponse, PushResult,
-    SyncEventType, MAX_PAYLOAD_SIZE_BYTES, MAX_PULL_RECORDS, MAX_RECORDS_PER_BATCH,
+    SyncEventType, MAX_MODEL_BYTES, MAX_PAYLOAD_SIZE_BYTES, MAX_PULL_RECORDS,
+    MAX_RECORDS_PER_BATCH,
 };
 pub use tools::{all_tools, tool_names, ToolSpec};
 
 /// Release version: `YYYY.MM.DD.HHMM` (OpenLife convention).
-pub const VERSION: &str = "2026.12.29.0215";
+pub const VERSION: &str = "2026.12.29.0310";
 
 pub const SERVICE_NAME: &str = "openlife";
 pub const MDNS_TYPE: &str = "_openlife._tcp.local.";
