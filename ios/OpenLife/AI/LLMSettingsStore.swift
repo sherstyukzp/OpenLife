@@ -63,7 +63,7 @@ final class LLMSettingsStore {
             KeychainStore.save(account: ownKind.keychainAccount, value: trimmedKey)
             keyDraft = ""
         }
-        ownBaseURL = LLMSettingsStore.normalizeURL(ownBaseURL)
+        ownBaseURL = LLMURL.normalize(ownBaseURL)
         defaults.set(ownKind.rawValue, forKey: Self.kindKey)
         defaults.set(ownBaseURL, forKey: Self.urlKey)
         defaults.set(ownModel, forKey: Self.modelKey)
@@ -96,7 +96,8 @@ final class LLMSettingsStore {
         }
         do {
             let config = try await client.aiConfig(baseURL: baseURL, token: token)
-            lanConfigEnabled = config.enabled ?? config.sidecar?.reachable ?? false
+            // Reachable host that stores a key is enough. Inference never runs here.
+            lanConfigEnabled = config.storesKey == true || config.inference == "client"
             if lanConfigEnabled != true {
                 lastError = LLMPickerError.lanUnavailable.localizedDescription
             }
@@ -106,9 +107,18 @@ final class LLMSettingsStore {
         }
     }
 
+    func snapshot() -> LLMRuntimeSnapshot {
+        LLMRuntimeSnapshot(
+            mode: mode,
+            ownKind: ownKind,
+            baseURL: ownBaseURL,
+            model: ownModel,
+            hasKey: hasOwnKey,
+            localKey: KeychainStore.load(account: ownKind.keychainAccount)
+        )
+    }
+
     static func normalizeURL(_ value: String) -> String {
-        var text = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        while text.hasSuffix("/") { text.removeLast() }
-        return text
+        LLMURL.normalize(value)
     }
 }

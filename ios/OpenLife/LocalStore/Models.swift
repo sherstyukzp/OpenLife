@@ -57,6 +57,15 @@ struct LocalChannel: Identifiable, Equatable, Sendable {
     var sortOrder: Int64
 }
 
+struct LocalMessage: Identifiable, Equatable, Sendable {
+    var id: String { clientId }
+    var clientId: String
+    var channelClientId: String
+    var role: ChatRole
+    var content: String
+    var createdAt: String
+}
+
 enum WorkspaceID: Equatable, Hashable {
     case inbox
     case channel(String)

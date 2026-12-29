@@ -104,7 +104,10 @@ struct SettingsView: View {
                     if llm.hasOwnKey {
                         Text("Ключ збережено в Keychain").font(.footnote).foregroundStyle(.secondary)
                     }
-                    Button("Зберегти ключ") { llm.saveOwnProvider() }
+                    Button("Зберегти ключ") {
+                        llm.saveOwnProvider()
+                        Task { await pushKeyToHost() }
+                    }
                     if llm.hasOwnKey {
                         Button("Видалити ключ", role: .destructive) { llm.removeOwnKey() }
                     }
@@ -131,9 +134,28 @@ struct SettingsView: View {
 
     private var lanSidecarLabel: String {
         switch llm.lanConfigEnabled {
-        case true: return "живий"
+        case true: return "ключ на LAN"
         case false: return "недоступний"
         case nil: return "не перевірено"
+        }
+    }
+
+    private func pushKeyToHost() async {
+        guard let host = sync.lastHost, let token = session.accessToken else { return }
+        guard let key = KeychainStore.load(account: llm.ownKind.keychainAccount), !key.isEmpty else { return }
+        do {
+            _ = try await APIClient().putLlmKey(
+                baseURL: host,
+                token: token,
+                body: LlmKeyRequest(
+                    kind: llm.ownKind.rawValue,
+                    baseURL: llm.ownBaseURL,
+                    model: llm.ownModel,
+                    apiKey: key
+                )
+            )
+        } catch {
+            llm.lastError = error.localizedDescription
         }
     }
 

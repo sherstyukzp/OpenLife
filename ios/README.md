@@ -7,11 +7,11 @@ Open `ios/OpenLife.xcodeproj` in Xcode 16+ (iOS 17). Bundle id `com.ukropsoft.Op
 ## What this client does
 
 - **Duet-style drawer.** Top-left menu opens the sidebar. Default chat is **Усе**. Extra workspaces are channels grouped in folders; a channel can be edited or deleted (Усе cannot).
-- **Chat composer.** Every channel, including **Усе**, has the same message field. There is no + on Усе — type in the composer.
+- **Chat with AI.** Every channel, including **Усе**, is a conversation. The composer sends a message; the on-device stub (or a cloud provider key) replies. Entity CRUD happens from that turn and syncs via `/v1`. Messages stay on the channel they were written in.
 - **First install.** With no session, the app opens **Підключення**: server address, **Реєстрація** (name, email, password) and **Вхід** (email, password). Register is open; there is no invite code.
 - **Pairing.** Log in, or complete a pairing code on `/v1/auth/pair/complete`. JWT and `device_id` live in Keychain.
 - **Sync.** One engine for LAN (`http://openlife.local:8787`) and Tailscale MagicDNS. Push the mutation queue, then pull. Unreachable host → queue stays, UI stays usable.
-- **LLM picker** (TacticMap contract, not TacticMap hosted SaaS): **on-device** (default) / **LAN sidecar** / **own provider**. Explicit choice, no autofailover. MCP is not a picker item. Own-provider keys stay in Keychain and are not synced.
+- **LLM picker** (TacticMap contract): **on-device** (default; stub if no weights) / **LAN** (fetch the provider key from `GET /v1/ai/key`) / **own provider**. Inference never runs on OpenLife. MCP is not a picker item.
 
 ATS allows HTTP for `openlife.local` and `*.ts.net`, plus local networking. Prefer TLS later.
 

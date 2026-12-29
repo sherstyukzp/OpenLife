@@ -16,7 +16,7 @@ pub use sync::{
 pub use tools::{all_tools, tool_names, ToolSpec};
 
 /// Release version: `YYYY.MM.DD.HHMM` (OpenLife convention).
-pub const VERSION: &str = "2026.12.29.0150";
+pub const VERSION: &str = "2026.12.29.0215";
 
 pub const SERVICE_NAME: &str = "openlife";
 pub const MDNS_TYPE: &str = "_openlife._tcp.local.";

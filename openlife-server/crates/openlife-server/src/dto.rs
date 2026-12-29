@@ -58,6 +58,40 @@ pub struct TokenResponse {
 }
 
 #[derive(Debug, Serialize, ToSchema)]
+pub struct AISidecarStatus {
+    pub kind: Option<String>,
+    pub reachable: Option<bool>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AIConfigResponse {
+    /// Always false: OpenLife does not run an LLM.
+    pub enabled: bool,
+    /// Inference happens on the client (on-device or a vendor key).
+    pub inference: String,
+    /// GET/PUT `/v1/ai/key` stores an optional provider key.
+    pub stores_key: bool,
+    pub sidecar: Option<AISidecarStatus>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct LlmKeyRequest {
+    pub kind: Option<String>,
+    pub base_url: Option<String>,
+    pub model: Option<String>,
+    pub api_key: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct LlmKeyResponse {
+    pub has_key: bool,
+    pub kind: Option<String>,
+    pub base_url: Option<String>,
+    pub model: Option<String>,
+    pub api_key: Option<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
 pub struct PairStartResponse {
     pub code: String,
     pub expires_in: i64,

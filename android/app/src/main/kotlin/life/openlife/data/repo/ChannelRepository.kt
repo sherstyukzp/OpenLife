@@ -8,10 +8,12 @@ import life.openlife.data.local.ChannelDao
 import life.openlife.data.local.ChannelEntity
 import life.openlife.data.local.ChannelFolderDao
 import life.openlife.data.local.ChannelFolderEntity
+import life.openlife.data.local.ChatMessageDao
 
 class ChannelRepository(
     private val folderDao: ChannelFolderDao,
     private val channelDao: ChannelDao,
+    private val messageDao: ChatMessageDao? = null,
 ) {
     private val selectedId = MutableStateFlow(DEFAULT_CHANNEL_ID)
 
@@ -115,6 +117,7 @@ class ChannelRepository(
     suspend fun deleteChannel(id: String) {
         val channel = channelDao.get(id) ?: return
         if (channel.isDefault) return
+        messageDao?.deleteInChannel(id)
         channelDao.delete(id)
         if (selectedId.value == id) {
             selectedId.value = channelDao.getDefault()?.id ?: DEFAULT_CHANNEL_ID

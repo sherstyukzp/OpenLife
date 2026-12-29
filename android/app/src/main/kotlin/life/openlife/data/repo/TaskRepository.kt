@@ -99,6 +99,44 @@ class TaskRepository(
         return entity
     }
 
+    suspend fun listActive(): List<LocalTask> {
+        val pendingIds = mutationDao.listPending().map { it.clientId }.toSet()
+        return taskDao.listActive().map { row ->
+            LocalTask(
+                clientId = row.clientId,
+                title = row.title,
+                notes = row.notes,
+                completedAt = row.completedAt,
+                isInbox = row.isInbox,
+                pending = row.clientId in pendingIds,
+                conflicted = false,
+                version = row.version,
+                baseVersion = row.baseVersion,
+                createdAt = row.createdAt,
+                updatedAt = row.updatedAt,
+            )
+        }
+    }
+
+    suspend fun deleteTask(clientId: String) {
+        val current = taskDao.get(clientId) ?: return
+        val now = Instant.now().toString()
+        taskDao.delete(clientId)
+        mutationDao.upsert(
+            PendingMutationEntity(
+                mutationId = UUID.randomUUID().toString(),
+                entityType = "task",
+                clientId = clientId,
+                payloadJson = taskPayload(current).toString(),
+                version = current.version + 1,
+                baseVersion = current.baseVersion,
+                isArchived = true,
+                createdAt = now,
+                status = "pending",
+            ),
+        )
+    }
+
     suspend fun setCompleted(clientId: String, completed: Boolean) {
         val current = taskDao.get(clientId) ?: return
         val now = Instant.now().toString()
