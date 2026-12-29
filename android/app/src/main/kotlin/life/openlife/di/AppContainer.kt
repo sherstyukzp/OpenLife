@@ -11,6 +11,7 @@ import life.openlife.data.repo.HostProbe
 import life.openlife.data.repo.MessageRepository
 import life.openlife.data.repo.ModelStore
 import life.openlife.data.repo.NsdDiscovery
+import life.openlife.data.repo.EntityRepository
 import life.openlife.data.repo.SyncEngine
 import life.openlife.data.repo.TaskRepository
 import life.openlife.data.session.SessionStore
@@ -49,6 +50,13 @@ class AppContainer(context: Context) {
         json = json,
     )
 
+    val entityRepository: EntityRepository = EntityRepository(
+        dao = db.lifeEntityDao(),
+        mutationDao = db.mutationDao(),
+        tasks = taskRepository,
+        json = json,
+    )
+
     val channelRepository: ChannelRepository = ChannelRepository(
         folderDao = db.channelFolderDao(),
         channelDao = db.channelDao(),
@@ -75,6 +83,7 @@ class AppContainer(context: Context) {
         client = client,
         hostProbe = hostProbe,
         taskRepository = taskRepository,
+        entityRepository = entityRepository,
         messageRepository = messageRepository,
         cursorDao = db.cursorDao(),
         json = json,

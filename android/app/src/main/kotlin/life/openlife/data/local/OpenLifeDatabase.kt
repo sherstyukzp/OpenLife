@@ -158,6 +158,37 @@ interface ChannelDao {
     suspend fun delete(id: String)
 }
 
+@Entity(tableName = "life_entities")
+data class LifeEntityRow(
+    @PrimaryKey val clientId: String,
+    val entityType: String,
+    val name: String,
+    val payloadJson: String,
+    val isArchived: Boolean,
+    val version: Long,
+    val baseVersion: Long,
+    val createdAt: String,
+    val updatedAt: String,
+)
+
+@Dao
+interface LifeEntityDao {
+    @Query("SELECT * FROM life_entities WHERE isArchived = 0 ORDER BY createdAt")
+    suspend fun listActive(): List<LifeEntityRow>
+
+    @Query("SELECT * FROM life_entities WHERE entityType = :type AND isArchived = 0 ORDER BY createdAt")
+    suspend fun listByType(type: String): List<LifeEntityRow>
+
+    @Query("SELECT * FROM life_entities WHERE clientId = :clientId")
+    suspend fun get(clientId: String): LifeEntityRow?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(row: LifeEntityRow)
+
+    @Query("DELETE FROM life_entities WHERE clientId = :clientId")
+    suspend fun delete(clientId: String)
+}
+
 @Entity(tableName = "channel_messages")
 data class ChannelMessageEntity(
     @PrimaryKey val clientId: String,
@@ -198,8 +229,9 @@ interface ChannelMessageDao {
         ChannelFolderEntity::class,
         ChannelEntity::class,
         ChannelMessageEntity::class,
+        LifeEntityRow::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class OpenLifeDatabase : RoomDatabase() {
@@ -209,4 +241,5 @@ abstract class OpenLifeDatabase : RoomDatabase() {
     abstract fun channelFolderDao(): ChannelFolderDao
     abstract fun channelDao(): ChannelDao
     abstract fun channelMessageDao(): ChannelMessageDao
+    abstract fun lifeEntityDao(): LifeEntityDao
 }

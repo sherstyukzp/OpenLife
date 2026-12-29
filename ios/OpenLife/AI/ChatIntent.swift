@@ -14,17 +14,105 @@ enum ChatRole: String, Equatable, Sendable {
     }
 }
 
-struct ChatTaskRef: Equatable, Sendable {
-    var clientId: String
-    var title: String
-    var completed: Bool
+enum ChatEntityKind: String, Equatable, Sendable, CaseIterable {
+    case task
+    case goal
+    case project
+    case habit
+    case note
+    case book
+    case account
+    case category
+    case transaction
+    case budget
+
+    var syncType: String {
+        switch self {
+        case .book: return "budget_book"
+        default: return rawValue
+        }
+    }
+
+    var ukCreate: String {
+        switch self {
+        case .task: return "задачу"
+        case .goal: return "ціль"
+        case .project: return "проєкт"
+        case .habit: return "звичку"
+        case .note: return "нотатку"
+        case .book: return "книгу"
+        case .account: return "рахунок"
+        case .category: return "категорію"
+        case .transaction: return "транзакцію"
+        case .budget: return "бюджет"
+        }
+    }
+
+    var ukList: String {
+        switch self {
+        case .task: return "Задачі"
+        case .goal: return "Цілі"
+        case .project: return "Проєкти"
+        case .habit: return "Звички"
+        case .note: return "Нотатки"
+        case .book: return "Книги"
+        case .account: return "Рахунки"
+        case .category: return "Категорії"
+        case .transaction: return "Транзакції"
+        case .budget: return "Бюджети"
+        }
+    }
+
+    var ukEmpty: String {
+        switch self {
+        case .task: return "Відкритих задач немає."
+        case .goal: return "Цілей немає."
+        case .project: return "Проєктів немає."
+        case .habit: return "Звичок немає."
+        case .note: return "Нотаток немає."
+        case .book: return "Книг немає."
+        case .account: return "Рахунків немає."
+        case .category: return "Категорій немає."
+        case .transaction: return "Транзакцій немає."
+        case .budget: return "Бюджетів немає."
+        }
+    }
 }
 
-enum ChatAction: Equatable, Sendable {
-    case createTask(String)
-    case completeTask(String)
-    case deleteTask(String)
-    case listTasks
+enum ChatVerb: String, Equatable, Sendable {
+    case create
+    case update
+    case delete
+    case list
+    case complete
+}
+
+struct ChatNamedItem: Equatable, Sendable {
+    var entity: ChatEntityKind
+    var clientId: String
+    var name: String
+    var extra: [String: String]
+}
+
+struct ChatCatalog: Equatable, Sendable {
+    var items: [ChatNamedItem]
+
+    static let empty = ChatCatalog(items: [])
+
+    func of(_ kind: ChatEntityKind) -> [ChatNamedItem] {
+        items.filter { $0.entity == kind }
+    }
+}
+
+struct ChatAction: Equatable, Sendable {
+    var entity: ChatEntityKind
+    var verb: ChatVerb
+    var name: String
+    var fields: [String: String]
+
+    static func create(_ entity: ChatEntityKind, _ name: String, fields: [String: String] = [:]) -> ChatAction {
+        ChatAction(entity: entity, verb: .create, name: name, fields: fields)
+    }
 }
 
 struct ChatTurnResult: Equatable, Sendable {
@@ -35,77 +123,253 @@ struct ChatTurnResult: Equatable, Sendable {
 
 enum ChatIntent {
     static func parse(_ text: String) -> ChatAction? {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        let lower = trimmed.lowercased()
-
-        if matchesList(lower) {
-            return .listTasks
-        }
-        if let rest = after(trimmed, prefixes: ["заверши задачу", "завершити задачу", "виконай задачу", "готово:", "виконано:", "complete task"]) {
-            return .completeTask(rest)
-        }
-        if let rest = after(trimmed, prefixes: ["видали задачу", "видалити задачу", "delete task", "delete:"]) {
-            return .deleteTask(rest)
-        }
-        if let rest = after(trimmed, prefixes: ["задача:", "завдання:", "task:", "todo:", "створи задачу", "створити задачу", "додай задачу", "додати задачу"]) {
-            return .createTask(rest)
-        }
-        if lower.hasPrefix("купити ") || lower.hasPrefix("купи ") {
-            return .createTask(trimmed)
-        }
-        return nil
+        parseAll(text).first
     }
 
-    static func stub(userText: String, tasks: [ChatTaskRef]) -> ChatTurnResult {
-        let action = parse(userText)
-        let actions = action.map { [$0] } ?? []
+    static func parseAll(_ text: String) -> [ChatAction] {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        if let multi = parseMulti(trimmed) { return multi }
+        if let one = parseOne(trimmed) { return [one] }
+        return []
+    }
+
+    static func stub(userText: String, catalog: ChatCatalog) -> ChatTurnResult {
+        let actions = parseAll(userText)
         let reply: String
-        switch action {
-        case .createTask(let title):
-            reply = "Створив задачу «\(title)». Збережу на хості при sync.\n\(stubNote)"
-        case .completeTask(let query):
-            if let match = matchTask(query, in: tasks, preferOpen: true) {
-                reply = "Позначив «\(match.title)» виконаною.\n\(stubNote)"
-            } else {
-                reply = "Не знайшов задачу «\(query)».\n\(stubNote)"
-            }
-        case .deleteTask(let query):
-            if let match = matchTask(query, in: tasks, preferOpen: false) {
-                reply = "Видалив задачу «\(match.title)».\n\(stubNote)"
-            } else {
-                reply = "Не знайшов задачу «\(query)».\n\(stubNote)"
-            }
-        case .listTasks:
-            reply = listReply(tasks) + "\n" + stubNote
-        case nil:
-            reply = "Немає моделі на пристрої. Напишіть «задача: Купити молоко» — я створю її в цьому каналі.\n\(stubNote)"
+        if actions.isEmpty {
+            reply = "Немає моделі на пристрої. Напишіть «ціль: chat-goal-1» або «задача: chat-task-1».\n\(stubNote)"
+        } else {
+            reply = actions.map { stubLine($0, catalog: catalog) }.joined(separator: "\n") + "\n" + stubNote
         }
         return ChatTurnResult(reply: reply, actions: actions, usedStub: true)
     }
 
-    static func mergeProviderReply(_ raw: String, userText: String, tasks: [ChatTaskRef]) -> ChatTurnResult {
+    static func mergeProviderReply(_ raw: String, userText: String, catalog: ChatCatalog) -> ChatTurnResult {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if let parsed = extractJSON(from: trimmed) {
             return ChatTurnResult(reply: parsed.reply, actions: parsed.actions, usedStub: false)
         }
-        let fallback = stub(userText: userText, tasks: tasks)
+        let fallback = stub(userText: userText, catalog: catalog)
         let reply = trimmed.isEmpty ? fallback.reply : trimmed
         return ChatTurnResult(reply: reply, actions: fallback.actions, usedStub: false)
     }
 
-    static func matchTask(_ query: String, in tasks: [ChatTaskRef], preferOpen: Bool) -> ChatTaskRef? {
+    static func match(_ query: String, in items: [ChatNamedItem], preferOpen: Bool) -> ChatNamedItem? {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !needle.isEmpty else { return nil }
-        let pool = preferOpen ? tasks.filter { !$0.completed } : tasks
-        return (pool + tasks).first { $0.title.lowercased().contains(needle) }
-            ?? (pool + tasks).first { needle.contains($0.title.lowercased()) }
+        let pool: [ChatNamedItem]
+        if preferOpen {
+            let open = items.filter { $0.extra["completed"] != "true" }
+            pool = open.isEmpty ? items : open
+        } else {
+            pool = items
+        }
+        return pool.first { $0.name.lowercased().contains(needle) }
+            ?? pool.first { needle.contains($0.name.lowercased()) }
+            ?? items.first { $0.name.lowercased().contains(needle) }
+            ?? items.first { needle.contains($0.name.lowercased()) }
     }
 
     private static let stubNote = "Відповідь з заглушки на пристрої — сервер OpenLife інференс не запускає."
 
-    private static func matchesList(_ lower: String) -> Bool {
-        ["задачі", "список задач", "список завдань", "що в задачах", "list tasks"].contains(lower)
+    private static func parseMulti(_ text: String) -> [ChatAction]? {
+        let parts = text
+            .replacingOccurrences(of: ";", with: "\n")
+            .split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard parts.count > 1 else { return nil }
+        let parsed = parts.compactMap(parseOne)
+        return parsed.count == parts.count ? parsed : nil
+    }
+
+    private static func parseOne(_ trimmed: String) -> ChatAction? {
+        let lower = trimmed.lowercased()
+        if let kind = listKind(lower) {
+            return ChatAction(entity: kind, verb: .list, name: "", fields: [:])
+        }
+        if let action = parsePrefixed(trimmed, verb: .complete, specs: completeSpecs) {
+            return action
+        }
+        if let action = parsePrefixed(trimmed, verb: .delete, specs: deleteSpecs) {
+            return action
+        }
+        if let action = parseUpdate(trimmed) {
+            return action
+        }
+        if let action = parsePrefixed(trimmed, verb: .create, specs: createSpecs) {
+            return action
+        }
+        if let txn = parseTransactionShortcut(trimmed) {
+            return txn
+        }
+        if lower.hasPrefix("купити ") || lower.hasPrefix("купи ") {
+            return ChatAction.create(.task, trimmed)
+        }
+        return nil
+    }
+
+    private static func parsePrefixed(_ original: String, verb: ChatVerb, specs: [(ChatEntityKind, [String])]) -> ChatAction? {
+        for (kind, prefixes) in specs {
+            if let rest = after(original, prefixes: prefixes) {
+                if verb == .update {
+                    let parts = splitRename(rest)
+                    return ChatAction(entity: kind, verb: .update, name: parts.newName, fields: ["query": parts.query])
+                }
+                return ChatAction(entity: kind, verb: verb, name: rest, fields: [:])
+            }
+        }
+        return nil
+    }
+
+    private static func parseUpdate(_ original: String) -> ChatAction? {
+        parsePrefixed(original, verb: .update, specs: updateSpecs)
+    }
+
+    private static func parseTransactionShortcut(_ original: String) -> ChatAction? {
+        let lower = original.lowercased()
+        let expense = ["витрата ", "витратити ", "expense "]
+        let income = ["дохід ", "доход ", "income "]
+        for (prefixes, type) in [(expense, "expense"), (income, "income")] {
+            if let rest = after(original, prefixes: prefixes) {
+                let (amount, note) = splitAmount(rest)
+                var fields = ["type": type]
+                if let amount { fields["amount"] = amount }
+                return ChatAction.create(.transaction, note, fields: fields)
+            }
+        }
+        if lower.hasPrefix("tx:") || lower.hasPrefix("транзакція:") {
+            return nil
+        }
+        return nil
+    }
+
+    private static func splitAmount(_ rest: String) -> (String?, String) {
+        let parts = rest.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
+        guard let first = parts.first else { return (nil, rest) }
+        let token = String(first).replacingOccurrences(of: ",", with: ".")
+        if Double(token) != nil {
+            let note = parts.count > 1 ? String(parts[1]) : rest
+            return (token, note)
+        }
+        return (nil, rest)
+    }
+
+    private static func splitRename(_ rest: String) -> (query: String, newName: String) {
+        let lower = rest.lowercased()
+        if let range = lower.range(of: " на ") {
+            let query = String(rest[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
+            let name = String(rest[range.upperBound...]).trimmingCharacters(in: .whitespaces)
+            if !query.isEmpty, !name.isEmpty { return (query, name) }
+        }
+        if let idx = rest.firstIndex(of: ":") {
+            let query = String(rest[..<idx]).trimmingCharacters(in: .whitespaces)
+            let name = String(rest[rest.index(after: idx)...]).trimmingCharacters(in: .whitespaces)
+            if !query.isEmpty, !name.isEmpty { return (query, name) }
+        }
+        return (rest, rest)
+    }
+
+    private static func listKind(_ lower: String) -> ChatEntityKind? {
+        let map: [String: ChatEntityKind] = [
+            "задачі": .task, "список задач": .task, "список завдань": .task, "що в задачах": .task, "list tasks": .task,
+            "цілі": .goal, "список цілей": .goal, "list goals": .goal,
+            "проєкти": .project, "проекти": .project, "список проєктів": .project, "list projects": .project,
+            "звички": .habit, "список звичок": .habit, "list habits": .habit,
+            "нотатки": .note, "список нотаток": .note, "list notes": .note,
+            "книги": .book, "фінанси книги": .book, "list books": .book,
+            "рахунки": .account, "list accounts": .account,
+            "категорії": .category, "list categories": .category,
+            "транзакції": .transaction, "list transactions": .transaction,
+            "бюджети": .budget, "list budgets": .budget,
+        ]
+        return map[lower]
+    }
+
+    private static let createSpecs: [(ChatEntityKind, [String])] = [
+        (.goal, ["ціль:", "цілі:", "створи ціль", "створити ціль", "додай ціль", "додати ціль", "goal:"]),
+        (.project, ["проєкт:", "проект:", "створи проєкт", "створити проєкт", "створи проект", "додай проєкт", "project:"]),
+        (.habit, ["звичка:", "створи звичку", "створити звичку", "додай звичку", "habit:"]),
+        (.note, ["нотатка:", "нотатки:", "створи нотатку", "створити нотатку", "додай нотатку", "note:"]),
+        (.book, ["книга:", "створи книгу", "створити книгу", "додай книгу", "book:"]),
+        (.account, ["рахунок:", "створи рахунок", "створити рахунок", "додай рахунок", "account:"]),
+        (.category, ["категорія:", "створи категорію", "створити категорію", "додай категорію", "category:"]),
+        (.transaction, ["транзакція:", "створи транзакцію", "tx:"]),
+        (.budget, ["бюджет:", "створи бюджет", "створити бюджет", "budget:"]),
+        (.task, ["задача:", "завдання:", "task:", "todo:", "створи задачу", "створити задачу", "додай задачу", "додати задачу"]),
+    ]
+
+    private static let deleteSpecs: [(ChatEntityKind, [String])] = [
+        (.goal, ["видали ціль", "видалити ціль", "delete goal"]),
+        (.project, ["видали проєкт", "видалити проєкт", "видали проект", "delete project"]),
+        (.habit, ["видали звичку", "видалити звичку", "delete habit"]),
+        (.note, ["видали нотатку", "видалити нотатку", "delete note"]),
+        (.book, ["видали книгу", "видалити книгу", "delete book"]),
+        (.account, ["видали рахунок", "видалити рахунок", "delete account"]),
+        (.category, ["видали категорію", "видалити категорію", "delete category"]),
+        (.transaction, ["видали транзакцію", "видалити транзакцію", "delete transaction"]),
+        (.budget, ["видали бюджет", "видалити бюджет", "delete budget"]),
+        (.task, ["видали задачу", "видалити задачу", "delete task", "delete:"]),
+    ]
+
+    private static let updateSpecs: [(ChatEntityKind, [String])] = [
+        (.goal, ["онови ціль", "перейменуй ціль", "update goal"]),
+        (.project, ["онови проєкт", "перейменуй проєкт", "онови проект", "update project"]),
+        (.habit, ["онови звичку", "перейменуй звичку", "update habit"]),
+        (.note, ["онови нотатку", "перейменуй нотатку", "update note"]),
+        (.book, ["онови книгу", "перейменуй книгу", "update book"]),
+        (.account, ["онови рахунок", "перейменуй рахунок", "update account"]),
+        (.category, ["онови категорію", "перейменуй категорію", "update category"]),
+        (.transaction, ["онови транзакцію", "update transaction"]),
+        (.budget, ["онови бюджет", "перейменуй бюджет", "update budget"]),
+        (.task, ["онови задачу", "перейменуй задачу", "update task"]),
+    ]
+
+    private static let completeSpecs: [(ChatEntityKind, [String])] = [
+        (.habit, ["відміть звичку", "залогій звичку", "log habit"]),
+        (.task, ["заверши задачу", "завершити задачу", "виконай задачу", "готово:", "виконано:", "complete task"]),
+    ]
+
+    private static func stubLine(_ action: ChatAction, catalog: ChatCatalog) -> String {
+        switch action.verb {
+        case .create:
+            return "Створив \(action.entity.ukCreate) «\(action.name)». Збережу на хості при sync."
+        case .update:
+            let query = action.fields["query"] ?? action.name
+            if let match = match(query, in: catalog.of(action.entity), preferOpen: false) {
+                return "Оновив \(action.entity.ukCreate) «\(match.name)» → «\(action.name)»."
+            }
+            return "Не знайшов \(action.entity.ukCreate) «\(query)»."
+        case .delete:
+            if let match = match(action.name, in: catalog.of(action.entity), preferOpen: false) {
+                return "Видалив \(action.entity.ukCreate) «\(match.name)»."
+            }
+            return "Не знайшов \(action.entity.ukCreate) «\(action.name)»."
+        case .list:
+            return listReply(action.entity, catalog.of(action.entity))
+        case .complete:
+            let preferOpen = action.entity == .task
+            if let match = match(action.name, in: catalog.of(action.entity), preferOpen: preferOpen) {
+                if action.entity == .habit {
+                    return "Відмітив звичку «\(match.name)»."
+                }
+                return "Позначив «\(match.titleOrName)» виконаною."
+            }
+            return "Не знайшов \(action.entity.ukCreate) «\(action.name)»."
+        }
+    }
+
+    private static func listReply(_ kind: ChatEntityKind, _ items: [ChatNamedItem]) -> String {
+        let visible: [ChatNamedItem]
+        if kind == .task {
+            visible = items.filter { $0.extra["completed"] != "true" }
+        } else {
+            visible = items
+        }
+        if visible.isEmpty { return kind.ukEmpty }
+        let lines = visible.enumerated().map { "\($0.offset + 1). \($0.element.name)" }
+        return kind.ukList + ":\n" + lines.joined(separator: "\n")
     }
 
     private static func after(_ original: String, prefixes: [String]) -> String? {
@@ -121,15 +385,6 @@ enum ChatIntent {
             }
         }
         return nil
-    }
-
-    private static func listReply(_ tasks: [ChatTaskRef]) -> String {
-        let open = tasks.filter { !$0.completed }
-        if open.isEmpty {
-            return "Відкритих задач немає."
-        }
-        let lines = open.enumerated().map { "\($0.offset + 1). \($0.element.title)" }
-        return "Задачі:\n" + lines.joined(separator: "\n")
     }
 
     private static func extractJSON(from raw: String) -> ChatTurnResult? {
@@ -151,22 +406,89 @@ enum ChatIntent {
         var actions: [ChatAction] = []
         if let rawActions = obj["actions"] as? [[String: Any]] {
             for item in rawActions {
-                let op = (item["op"] as? String)?.lowercased() ?? ""
-                let title = (item["title"] as? String) ?? (item["query"] as? String) ?? ""
-                switch op {
-                case "create_task":
-                    if !title.isEmpty { actions.append(.createTask(title)) }
-                case "complete_task":
-                    if !title.isEmpty { actions.append(.completeTask(title)) }
-                case "delete_task":
-                    if !title.isEmpty { actions.append(.deleteTask(title)) }
-                case "list_tasks":
-                    actions.append(.listTasks)
-                default:
-                    break
+                if let action = decodeAction(item) {
+                    actions.append(action)
                 }
             }
         }
         return ChatTurnResult(reply: reply, actions: actions, usedStub: false)
     }
+
+    private static func decodeAction(_ item: [String: Any]) -> ChatAction? {
+        let op = (item["op"] as? String)?.lowercased() ?? ""
+        let title = (item["title"] as? String)
+            ?? (item["name"] as? String)
+            ?? (item["query"] as? String)
+            ?? ""
+        var fields: [String: String] = [:]
+        for (key, value) in item {
+            if ["op", "title", "name", "query", "entity"].contains(key) { continue }
+            if let text = value as? String {
+                fields[key] = text
+            } else if let num = value as? NSNumber {
+                fields[key] = num.stringValue
+            }
+        }
+        if let entityRaw = item["entity"] as? String,
+           let kind = ChatEntityKind(rawValue: entityRaw.lowercased()),
+           let verb = ChatVerb(rawValue: op) {
+            return ChatAction(entity: kind, verb: verb, name: title, fields: fields)
+        }
+        switch op {
+        case "create_task":
+            return title.isEmpty ? nil : .create(.task, title, fields: fields)
+        case "complete_task":
+            return title.isEmpty ? nil : ChatAction(entity: .task, verb: .complete, name: title, fields: fields)
+        case "delete_task":
+            return title.isEmpty ? nil : ChatAction(entity: .task, verb: .delete, name: title, fields: fields)
+        case "list_tasks":
+            return ChatAction(entity: .task, verb: .list, name: "", fields: [:])
+        default:
+            return decodeCompoundOp(op, title: title, fields: &fields, item: item)
+        }
+    }
+
+    private static func decodeCompoundOp(
+        _ op: String,
+        title: String,
+        fields: inout [String: String],
+        item: [String: Any]
+    ) -> ChatAction? {
+        let parts = op.split(separator: "_", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { return nil }
+        let verb: ChatVerb?
+        switch parts[0] {
+        case "create": verb = .create
+        case "update": verb = .update
+        case "delete": verb = .delete
+        case "list": verb = .list
+        case "log", "complete": verb = .complete
+        default: verb = nil
+        }
+        guard let verb else { return nil }
+        let kind: ChatEntityKind?
+        switch parts[1] {
+        case "task", "tasks": kind = .task
+        case "goal", "goals": kind = .goal
+        case "project", "projects": kind = .project
+        case "habit", "habits": kind = .habit
+        case "note", "notes": kind = .note
+        case "book", "books": kind = .book
+        case "account", "accounts": kind = .account
+        case "category", "categories": kind = .category
+        case "transaction", "transactions": kind = .transaction
+        case "budget", "budgets": kind = .budget
+        default: kind = nil
+        }
+        guard let kind else { return nil }
+        if verb != .list, title.isEmpty { return nil }
+        if verb == .update {
+            fields["query"] = (item["query"] as? String) ?? title
+        }
+        return ChatAction(entity: kind, verb: verb, name: title, fields: fields)
+    }
+}
+
+private extension ChatNamedItem {
+    var titleOrName: String { name }
 }

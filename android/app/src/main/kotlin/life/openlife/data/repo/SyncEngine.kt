@@ -23,6 +23,7 @@ class SyncEngine(
     private val client: OpenLifeClient,
     private val hostProbe: HostProbe,
     private val taskRepository: TaskRepository,
+    private val entityRepository: EntityRepository,
     private val messageRepository: MessageRepository,
     private val cursorDao: CursorDao,
     private val json: Json,
@@ -98,7 +99,12 @@ class SyncEngine(
                         src.clientId,
                         result.serverVersion,
                     )
-                    else -> taskRepository.markAccepted(
+                    "task" -> taskRepository.markAccepted(
+                        src.mutationId,
+                        src.clientId,
+                        result.serverVersion,
+                    )
+                    else -> entityRepository.markAccepted(
                         src.mutationId,
                         src.clientId,
                         result.serverVersion,
@@ -106,7 +112,8 @@ class SyncEngine(
                 }
                 "conflicted" -> when (src.entityType) {
                     "channel_message" -> messageRepository.markConflicted(src.mutationId)
-                    else -> taskRepository.markConflicted(src.mutationId)
+                    "task" -> taskRepository.markConflicted(src.mutationId)
+                    else -> entityRepository.markConflicted(src.mutationId)
                 }
                 else -> Unit
             }
@@ -132,6 +139,15 @@ class SyncEngine(
                     )
                     "channel_message" -> messageRepository.applyPulled(
                         clientId = rec.clientId,
+                        payload = rec.payload,
+                        version = rec.version,
+                        archived = rec.isArchived,
+                    )
+                    "goal", "project", "habit", "note", "budget_book", "account",
+                    "category", "transaction", "budget",
+                    -> entityRepository.applyPulled(
+                        clientId = rec.clientId,
+                        entityType = rec.entityType,
                         payload = rec.payload,
                         version = rec.version,
                         archived = rec.isArchived,

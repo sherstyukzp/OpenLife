@@ -14,33 +14,45 @@ class ChatEngine(
     suspend fun complete(
         userText: String,
         history: List<ChatUiMessage>,
-        tasks: List<ChatTaskRef>,
+        catalog: ChatCatalog,
         settings: LlmSettings,
         host: String?,
         token: String?,
+        apply: (suspend (ChatAction) -> Unit)? = null,
     ): ChatTurnResult {
-        val stub = ChatIntent.stub(userText, tasks)
-        if (settings.mode == LlmMode.OnDevice) return stub
-        val key = resolveKey(settings, host, token) ?: return stub
-        return runCatching {
-            val messages = buildList {
-                add("system" to ChatProvider.SYSTEM_PROMPT)
-                val prior = history.takeLast(20).toMutableList()
-                if (prior.lastOrNull()?.role == ChatRole.User && prior.lastOrNull()?.content == userText) {
-                    prior.removeAt(prior.lastIndex)
-                }
-                prior.forEach { add(it.role.apiRole() to it.content) }
-                add("user" to userText)
+        val stub = ChatIntent.stub(userText, catalog)
+        val result = if (settings.mode == LlmMode.OnDevice) {
+            stub
+        } else {
+            val key = resolveKey(settings, host, token)
+            if (key == null) {
+                stub
+            } else {
+                runCatching {
+                    val messages = buildList {
+                        add("system" to ChatProvider.SYSTEM_PROMPT)
+                        val prior = history.takeLast(20).toMutableList()
+                        if (prior.lastOrNull()?.role == ChatRole.User && prior.lastOrNull()?.content == userText) {
+                            prior.removeAt(prior.lastIndex)
+                        }
+                        prior.forEach { add(it.role.apiRole() to it.content) }
+                        add("user" to userText)
+                    }
+                    val raw = provider.complete(
+                        kind = key.kind,
+                        baseUrl = key.baseUrl,
+                        apiKey = key.apiKey,
+                        model = key.model,
+                        messages = messages,
+                    )
+                    ChatIntent.mergeProviderReply(raw, userText, catalog)
+                }.getOrElse { stub }
             }
-            val raw = provider.complete(
-                kind = key.kind,
-                baseUrl = key.baseUrl,
-                apiKey = key.apiKey,
-                model = key.model,
-                messages = messages,
-            )
-            ChatIntent.mergeProviderReply(raw, userText, tasks)
-        }.getOrElse { stub }
+        }
+        if (apply != null) {
+            result.actions.forEach { apply(it) }
+        }
+        return result
     }
 
     private suspend fun resolveKey(

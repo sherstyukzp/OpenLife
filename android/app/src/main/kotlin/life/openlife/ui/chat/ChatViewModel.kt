@@ -9,18 +9,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import life.openlife.data.chat.ChatAction
 import life.openlife.data.chat.ChatEngine
-import life.openlife.data.chat.ChatIntent
 import life.openlife.data.chat.ChatRole
-import life.openlife.data.chat.ChatTaskRef
 import life.openlife.data.chat.ChatUiMessage
 import life.openlife.data.chat.apiRole
 import life.openlife.data.repo.ChannelItem
+import life.openlife.data.repo.EntityRepository
 import life.openlife.data.repo.HostProbe
 import life.openlife.data.repo.MessageRepository
 import life.openlife.data.repo.SyncEngine
-import life.openlife.data.repo.TaskRepository
 import life.openlife.data.session.SessionStore
 import life.openlife.di.AppContainer
 
@@ -37,7 +34,7 @@ data class ChatUiState(
 class ChatViewModel(
     private val channel: ChannelItem,
     private val messages: MessageRepository,
-    private val tasks: TaskRepository,
+    private val entities: EntityRepository,
     private val engine: ChatEngine,
     private val sync: SyncEngine,
     private val hostProbe: HostProbe,
@@ -80,19 +77,17 @@ class ChatViewModel(
             draft.value = ""
             try {
                 messages.append(channel.id, "user", text)
-                val openTasks = tasks.listActive().map {
-                    ChatTaskRef(it.clientId, it.title, it.completedAt != null)
-                }
+                val catalog = entities.catalog()
                 val snap = session.snapshot()
                 val result = engine.complete(
                     userText = text,
                     history = ui.value.messages,
-                    tasks = openTasks,
+                    catalog = catalog,
                     settings = snap.llm,
                     host = hostProbe.reachableUrl.value ?: snap.lanUrl,
                     token = snap.accessToken,
+                    apply = { action -> entities.apply(action) },
                 )
-                applyActions(result.actions, openTasks)
                 messages.append(channel.id, ChatRole.Assistant.apiRole(), result.reply)
                 sync.runSync()
             } finally {
@@ -105,31 +100,6 @@ class ChatViewModel(
         viewModelScope.launch { sync.runSync() }
     }
 
-    private suspend fun applyActions(actions: List<ChatAction>, tasksNow: List<ChatTaskRef>) {
-        for (action in actions) {
-            when (action) {
-                is ChatAction.CreateTask -> tasks.createTask(action.title)
-                is ChatAction.CompleteTask -> {
-                    val match = ChatIntent.matchTask(
-                        action.query,
-                        tasksNow,
-                        preferOpen = true,
-                    )
-                    if (match != null) tasks.setCompleted(match.clientId, true)
-                }
-                is ChatAction.DeleteTask -> {
-                    val match = ChatIntent.matchTask(
-                        action.query,
-                        tasksNow,
-                        preferOpen = false,
-                    )
-                    if (match != null) tasks.deleteTask(match.clientId)
-                }
-                ChatAction.ListTasks -> Unit
-            }
-        }
-    }
-
     companion object {
         fun factory(container: AppContainer, channel: ChannelItem): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
@@ -138,7 +108,7 @@ class ChatViewModel(
                     return ChatViewModel(
                         channel = channel,
                         messages = container.messageRepository,
-                        tasks = container.taskRepository,
+                        entities = container.entityRepository,
                         engine = container.chatEngine,
                         sync = container.syncEngine,
                         hostProbe = container.hostProbe,
