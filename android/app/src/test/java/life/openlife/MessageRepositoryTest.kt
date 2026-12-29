@@ -22,7 +22,7 @@ class MessageRepositoryTest {
     @Test
     fun messageStaysOnItsChannelOnly() = runTest {
         val messages = FakeChannelMessageDao()
-        val mutations = FakeMutationDao()
+        val mutations = FakeMessageMutationDao()
         val repo = MessageRepository(messages, mutations)
 
         repo.create("channel-a", "only-in-A")
@@ -44,7 +44,7 @@ class MessageRepositoryTest {
     @Test
     fun pulledMessageKeepsChannelMapping() = runTest {
         val messages = FakeChannelMessageDao()
-        val repo = MessageRepository(messages, FakeMutationDao())
+        val repo = MessageRepository(messages, FakeMessageMutationDao())
         repo.create("channel-a", "only-in-A")
         repo.applyPulled(
             clientId = "pulled-b",
@@ -87,7 +87,7 @@ private class FakeChannelMessageDao : ChannelMessageDao {
     }
 }
 
-private class FakeMutationDao : MutationDao {
+private class FakeMessageMutationDao : MutationDao {
     private val rows = MutableStateFlow<Map<String, PendingMutationEntity>>(emptyMap())
 
     override fun observeAll(): Flow<List<PendingMutationEntity>> =
