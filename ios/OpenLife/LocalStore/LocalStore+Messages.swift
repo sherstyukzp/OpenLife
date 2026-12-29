@@ -1,7 +1,7 @@
 import Foundation
 
 extension LocalStore {
-    func messages(in channelClientId: String) -> [LocalChannelMessage] {
+    func messages(in channelClientId: String) -> [LocalMessage] {
         channelMessages.filter { $0.channelClientId == channelClientId }
     }
 
@@ -25,11 +25,11 @@ extension LocalStore {
             } else {
                 status = .synced
             }
-            return LocalChannelMessage(
+            return LocalMessage(
                 clientId: clientId,
                 channelClientId: row.required("channel_client_id"),
                 role: ChatRole.parse(row.string("role")),
-                body: row.required("body"),
+                content: row.required("body"),
                 createdAt: row.required("created_at"),
                 updatedAt: row.required("updated_at"),
                 version: row.int("version"),
@@ -46,7 +46,7 @@ extension LocalStore {
         channelClientId: String,
         body: String,
         role: ChatRole = .user
-    ) throws -> LocalChannelMessage {
+    ) throws -> LocalMessage {
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw StoreError.emptyMessage }
         guard channel(clientId: channelClientId) != nil else {
@@ -86,6 +86,15 @@ extension LocalStore {
         }
         try reloadChannelMessages()
         return channelMessages.first { $0.clientId == clientId }!
+    }
+
+    @discardableResult
+    func appendMessage(
+        channelClientId: String,
+        role: ChatRole,
+        content: String
+    ) throws -> LocalMessage {
+        try createMessage(channelClientId: channelClientId, body: content, role: role)
     }
 
     func applyPulledChannelMessage(_ record: SyncRecord) throws {

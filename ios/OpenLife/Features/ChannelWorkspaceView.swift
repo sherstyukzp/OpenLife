@@ -1,41 +1,52 @@
 import SwiftUI
 
 struct ChannelWorkspaceView: View {
-    @Bindable var store: LocalStore
     var channel: LocalChannel
     var onOpenDrawer: () -> Void
-    @State private var draft = ""
+    @Bindable var store: LocalStore
+    @Bindable var llm: LLMSettingsStore
+    @Bindable var session: SessionStore
+    @Bindable var sync: SyncEngine
 
-    private var messages: [LocalChannelMessage] {
-        store.messages(in: channel.clientId)
-    }
+    @State private var draft = ""
+    @State private var messages: [LocalMessage] = []
+    @State private var sending = false
+    @State private var engine = ChatEngine()
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        if let summary = channel.summary, !summary.isEmpty {
-                            Text(summary)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal)
-                                .padding(.top, 8)
-                        }
-                        if messages.isEmpty {
-                            ContentUnavailableView(
-                                channel.name,
-                                systemImage: channel.symbol.systemImage,
-                                description: Text(emptyDescription)
-                            )
-                            .foregroundStyle(.primary)
-                        } else {
-                            ForEach(messages) { message in
-                                transcriptRow(message)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) {
+                            if let summary = channel.summary, !summary.isEmpty {
+                                Text(summary)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal)
+                                    .padding(.top, 8)
+                            }
+                            if messages.isEmpty {
+                                ContentUnavailableView(
+                                    channel.name,
+                                    systemImage: channel.symbol.systemImage,
+                                    description: Text(emptyDescription)
+                                )
+                                .foregroundStyle(.primary)
+                            } else {
+                                ForEach(messages) { message in
+                                    messageBubble(message)
+                                        .id(message.clientId)
+                                }
                             }
                         }
+                        .frame(maxWidth: .infinity)
                     }
-                    .frame(maxWidth: .infinity)
+                    .onChange(of: messages.count) { _, _ in
+                        if let last = messages.last {
+                            proxy.scrollTo(last.clientId, anchor: .bottom)
+                        }
+                    }
                 }
                 composer
             }
@@ -49,6 +60,11 @@ struct ChannelWorkspaceView: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(channel.isInbox ? "inboxChat" : "channelChat")
+            .onAppear(perform: reload)
+            .onChange(of: channel.clientId) { _, _ in
+                draft = ""
+                reload()
+            }
         }
         .preferredColorScheme(.dark)
         .id(channel.clientId)
@@ -56,39 +72,25 @@ struct ChannelWorkspaceView: View {
 
     private var emptyDescription: String {
         if channel.isInbox {
-            return "Це ваш основний чат. Повідомлення лишаються в «Усе»."
+            return "Це ваш основний чат з AI. Напишіть повідомлення — CRUD сутностей іде звідси."
         }
-        return "Це канал. Повідомлення лишаються лише тут."
+        return "Це канал. Повідомлення лишаються в ньому. CRUD — з розмови."
     }
 
-    private func transcriptRow(_ message: LocalChannelMessage) -> some View {
-        let bubble = Text(message.body)
-            .padding(12)
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(bubbleFill(message.role))
-            )
-            .accessibilityIdentifier("channelMessage-\(message.body)")
+    private func messageBubble(_ message: LocalMessage) -> some View {
+        let isUser = message.role == .user
         return HStack {
-            switch message.role {
-            case .assistant:
-                bubble
-                Spacer(minLength: 48)
-            case .user:
-                Spacer(minLength: 48)
-                bubble
-            }
+            if isUser { Spacer(minLength: 48) }
+            Text(message.content)
+                .padding(12)
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(isUser ? Color.white.opacity(0.12) : Color.white.opacity(0.06))
+                )
+                .accessibilityIdentifier(isUser ? "userMessage" : "assistantMessage")
+            if !isUser { Spacer(minLength: 48) }
         }
         .padding(.horizontal)
-    }
-
-    private func bubbleFill(_ role: ChatRole) -> Color {
-        switch role {
-        case .user:
-            return Color.white.opacity(0.12)
-        case .assistant:
-            return Color.white.opacity(0.06)
-        }
     }
 
     private var composer: some View {
@@ -103,16 +105,20 @@ struct ChannelWorkspaceView: View {
                 )
                 .accessibilityIdentifier("channelDraft")
                 .accessibilityLabel("Повідомлення")
-            Button(action: send) {
+            Button(action: { Task { await send() } }) {
                 Image(systemName: "arrow.up.circle.fill")
                     .font(.system(size: 32))
-                    .foregroundStyle(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .gray : Color.white)
+                    .foregroundStyle(canSend ? Color.white : .gray)
             }
-            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .disabled(!canSend)
             .accessibilityIdentifier("sendChannelMessage")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
+    }
+
+    private var canSend: Bool {
+        !sending && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var drawerButton: some View {
@@ -125,14 +131,61 @@ struct ChannelWorkspaceView: View {
         .accessibilityLabel("Меню")
     }
 
-    private func send() {
+    private func reload() {
+        messages = (try? store.messages(in: channel.clientId)) ?? []
+    }
+
+    @MainActor
+    private func send() async {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty, !sending else { return }
+        sending = true
+        draft = ""
         do {
-            try store.createMessage(channelClientId: channel.clientId, body: text)
-            draft = ""
+            _ = try store.appendMessage(channelClientId: channel.clientId, role: .user, content: text)
+            reload()
+            let history = messages
+            let tasks = store.tasks.map {
+                ChatTaskRef(clientId: $0.clientId, title: $0.title, completed: $0.completedAt != nil)
+            }
+            let result = await engine.complete(
+                userText: text,
+                history: history,
+                tasks: tasks,
+                llm: llm.snapshot(),
+                host: sync.lastHost,
+                token: session.accessToken
+            )
+            try apply(result.actions, tasks: tasks)
+            _ = try store.appendMessage(
+                channelClientId: channel.clientId,
+                role: .assistant,
+                content: result.reply
+            )
+            reload()
+            await sync.syncNow(store: store, session: session)
         } catch {
-            draft = text
+            session.lastError = error.localizedDescription
+        }
+        sending = false
+    }
+
+    private func apply(_ actions: [ChatAction], tasks: [ChatTaskRef]) throws {
+        for action in actions {
+            switch action {
+            case .createTask(let title):
+                _ = try store.createTask(title: title)
+            case .completeTask(let query):
+                if let match = ChatIntent.matchTask(query, in: tasks, preferOpen: true) {
+                    try store.completeTask(clientId: match.clientId)
+                }
+            case .deleteTask(let query):
+                if let match = ChatIntent.matchTask(query, in: tasks, preferOpen: false) {
+                    try store.deleteTask(clientId: match.clientId)
+                }
+            case .listTasks:
+                break
+            }
         }
     }
 }

@@ -4,9 +4,12 @@ import android.content.Context
 import androidx.room.Room
 import life.openlife.data.local.OpenLifeDatabase
 import life.openlife.data.remote.OpenLifeClient
+import life.openlife.data.chat.ChatEngine
+import life.openlife.data.chat.ChatProvider
 import life.openlife.data.repo.ChannelRepository
 import life.openlife.data.repo.HostProbe
 import life.openlife.data.repo.MessageRepository
+import life.openlife.data.repo.ModelStore
 import life.openlife.data.repo.NsdDiscovery
 import life.openlife.data.repo.SyncEngine
 import life.openlife.data.repo.TaskRepository
@@ -56,6 +59,17 @@ class AppContainer(context: Context) {
         mutationDao = db.mutationDao(),
     )
 
+    val chatEngine: ChatEngine = ChatEngine(
+        provider = ChatProvider(http, json),
+        client = client,
+    )
+
+    val modelStore: ModelStore = ModelStore(
+        root = context.applicationContext.filesDir.resolve("models"),
+        json = json,
+        client = client,
+    )
+
     val syncEngine: SyncEngine = SyncEngine(
         session = session,
         client = client,
@@ -64,6 +78,7 @@ class AppContainer(context: Context) {
         messageRepository = messageRepository,
         cursorDao = db.cursorDao(),
         json = json,
+        modelStore = modelStore,
     )
 
     val nsdDiscovery: NsdDiscovery = NsdDiscovery(context.applicationContext, session)

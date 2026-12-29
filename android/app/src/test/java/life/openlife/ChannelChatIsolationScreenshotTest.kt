@@ -2,10 +2,10 @@ package life.openlife
 
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
+import life.openlife.data.chat.ChatRole
+import life.openlife.data.chat.ChatUiMessage
 import life.openlife.data.repo.ChannelIcon
 import life.openlife.data.repo.ChannelItem
-import life.openlife.data.repo.ChannelMessage
-import life.openlife.data.repo.ChatRole
 import life.openlife.data.repo.DEFAULT_CHANNEL_ID
 import life.openlife.data.repo.DEFAULT_CHANNEL_NAME
 import life.openlife.data.repo.DEFAULT_CHANNEL_SUBTITLE
@@ -22,12 +22,11 @@ class ChannelChatIsolationScreenshotTest {
         showSystemUi = true,
     )
 
-    private val onlyInA = ChannelMessage(
+    private val onlyInA = ChatUiMessage(
         clientId = "msg-a",
-        channelClientId = "channel-a",
+        channelId = "channel-a",
         role = ChatRole.User,
-        body = "only-in-A",
-        pending = true,
+        content = "only-in-A",
         createdAt = "2026-12-29T00:00:00Z",
     )
 
@@ -44,18 +43,22 @@ class ChannelChatIsolationScreenshotTest {
                     ),
                     messages = listOf(
                         onlyInA,
-                        ChannelMessage(
+                        ChatUiMessage(
                             clientId = "msg-a-ai",
-                            channelClientId = "channel-a",
+                            channelId = "channel-a",
                             role = ChatRole.Assistant,
-                            body = "reply-in-A",
-                            pending = false,
+                            content = "reply-in-A",
                             createdAt = "2026-12-29T00:00:01Z",
                         ),
                     ),
                     draft = "",
+                    sending = false,
+                    hostReachable = false,
+                    syncing = false,
+                    error = null,
                     onDraftChange = {},
                     onSend = {},
+                    onSync = {},
                     onOpenDrawer = {},
                 )
             }
@@ -76,8 +79,13 @@ class ChannelChatIsolationScreenshotTest {
                     ),
                     messages = emptyList(),
                     draft = "",
+                    sending = false,
+                    hostReachable = false,
+                    syncing = false,
+                    error = null,
                     onDraftChange = {},
                     onSend = {},
+                    onSync = {},
                     onOpenDrawer = {},
                 )
             }
@@ -93,8 +101,13 @@ class ChannelChatIsolationScreenshotTest {
                     ),
                     messages = emptyList(),
                     draft = "",
+                    sending = false,
+                    hostReachable = false,
+                    syncing = false,
+                    error = null,
                     onDraftChange = {},
                     onSend = {},
+                    onSync = {},
                     onOpenDrawer = {},
                 )
             }

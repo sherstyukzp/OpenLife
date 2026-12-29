@@ -22,7 +22,7 @@ enum InferenceMode: String, CaseIterable, Identifiable, Codable, Sendable {
         case .onDevice:
             return "Офлайн. Модель на телефоні, Axum не викликається."
         case .lanSidecar:
-            return "Лише коли хост reachable. POST /v1/chat/completions. Без fallback."
+            return "Ключ з LAN-сервера. Інференс на телефоні, не в Axum."
         case .ownProvider:
             return "Ключ на цьому пристрої. Телефон ходить до вендора напряму."
         }
@@ -82,6 +82,14 @@ enum OwnProviderKind: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var keychainAccount: String {
         "llm.\(rawValue).apiKey"
+    }
+}
+
+enum LLMURL {
+    static func normalize(_ value: String) -> String {
+        var text = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        while text.hasSuffix("/") { text.removeLast() }
+        return text
     }
 }
 

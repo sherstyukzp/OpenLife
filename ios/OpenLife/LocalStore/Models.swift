@@ -57,26 +57,12 @@ struct LocalChannel: Identifiable, Equatable, Sendable {
     var sortOrder: Int64
 }
 
-enum ChatRole: String, Equatable, Sendable {
-    case user
-    case assistant
-
-    static func parse(_ raw: String?) -> ChatRole {
-        switch raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-        case "assistant", "ai":
-            return .assistant
-        default:
-            return .user
-        }
-    }
-}
-
-struct LocalChannelMessage: Identifiable, Equatable, Sendable {
+struct LocalMessage: Identifiable, Equatable, Sendable {
     var id: String { clientId }
     var clientId: String
     var channelClientId: String
     var role: ChatRole
-    var body: String
+    var content: String
     var createdAt: String
     var updatedAt: String
     var version: Int64

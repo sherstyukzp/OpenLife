@@ -26,6 +26,7 @@ class SyncEngine(
     private val messageRepository: MessageRepository,
     private val cursorDao: CursorDao,
     private val json: Json,
+    private val modelStore: ModelStore? = null,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
     private val busy = MutableStateFlow(false)
@@ -54,6 +55,7 @@ class SyncEngine(
             }
             push(base, token, snap.deviceId)
             pull(base, token)
+            modelStore?.pull(base, token)
             true
         } catch (e: Exception) {
             Log.w(TAG, "sync failed", e)

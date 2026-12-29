@@ -1,4 +1,5 @@
 pub mod ai;
+pub mod artifacts;
 pub mod auth;
 pub mod backup;
 pub mod bootstrap;
@@ -33,26 +34,30 @@ pub fn router(state: AppState) -> Router {
         .merge(openapi::router())
         .nest("/v1", v1_router())
         .layer(CorsLayer::permissive())
-        .layer(RequestBodyLimitLayer::new(
-            openlife_core::MAX_PAYLOAD_SIZE_BYTES + 64 * 1024,
-        ))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
 
 fn v1_router() -> Router<AppState> {
     Router::new()
-        .merge(auth::router())
-        .merge(routers::users::router())
-        .merge(routers::projects::router())
-        .merge(routers::goals::router())
-        .merge(routers::habits::router())
-        .merge(routers::tasks::router())
-        .merge(routers::notes::router())
-        .merge(routers::channel_messages::router())
-        .merge(sync::router())
-        .merge(finance::router())
-        .merge(ai::router())
-        .merge(backup::router())
-        .merge(mcp::router())
+        .merge(
+            Router::new()
+                .merge(auth::router())
+                .merge(routers::users::router())
+                .merge(routers::projects::router())
+                .merge(routers::goals::router())
+                .merge(routers::habits::router())
+                .merge(routers::tasks::router())
+                .merge(routers::notes::router())
+                .merge(routers::channel_messages::router())
+                .merge(sync::router())
+                .merge(finance::router())
+                .merge(ai::router())
+                .merge(backup::router())
+                .merge(mcp::router())
+                .layer(RequestBodyLimitLayer::new(
+                    openlife_core::MAX_PAYLOAD_SIZE_BYTES + 64 * 1024,
+                )),
+        )
+        .merge(artifacts::router())
 }

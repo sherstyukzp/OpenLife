@@ -33,6 +33,7 @@ final class SyncEngine {
             try await pushQueue(store: store, session: session, host: host, token: token)
             try await pullChanges(store: store, host: host, token: token)
             lastMessage = "Синхронізовано з \(host)"
+            await ModelStore.shared.pull(baseURL: host, token: token)
         } catch {
             lastMessage = error.localizedDescription
         }

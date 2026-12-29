@@ -95,6 +95,54 @@ data class PullResponse(
     @SerialName("full_resync_required") val fullResyncRequired: Boolean = false,
 )
 
+@Serializable
+data class LlmKeyResponse(
+    @SerialName("has_key") val hasKey: Boolean = false,
+    val kind: String? = null,
+    @SerialName("base_url") val baseUrl: String? = null,
+    val model: String? = null,
+    @SerialName("api_key") val apiKey: String? = null,
+)
+
+@Serializable
+data class LlmKeyRequest(
+    val kind: String,
+    @SerialName("base_url") val baseUrl: String? = null,
+    val model: String? = null,
+    @SerialName("api_key") val apiKey: String,
+)
+
+@Serializable
+data class AiConfigResponse(
+    val enabled: Boolean = false,
+    val inference: String = "client",
+    @SerialName("stores_key") val storesKey: Boolean = true,
+)
+
+@Serializable
+data class ModelCatalog(
+    val models: List<ModelRelease> = emptyList(),
+)
+
+@Serializable
+data class ModelRelease(
+    val kind: String,
+    val version: String,
+    val format: Int? = null,
+    val level: Int? = null,
+    val role: String? = null,
+    val latest: Boolean = false,
+    val files: List<ModelFile> = emptyList(),
+)
+
+@Serializable
+data class ModelFile(
+    val name: String,
+    val bytes: Long,
+    val sha256: String,
+    val path: String,
+)
+
 class ApiException(val code: Int, message: String) : RuntimeException(message)
 
 class OpenLifeClient(
@@ -122,6 +170,18 @@ class OpenLifeClient(
     suspend fun push(base: String, token: String, body: PushRequest): PushResponse =
         post(base, "/v1/sync/push", body, token)
 
+    suspend fun getLlmKey(base: String, token: String): LlmKeyResponse =
+        get(base, "/v1/ai/key", token)
+
+    suspend fun putLlmKey(base: String, token: String, body: LlmKeyRequest): LlmKeyResponse =
+        put(base, "/v1/ai/key", body, token)
+
+    suspend fun aiConfig(base: String, token: String): AiConfigResponse =
+        get(base, "/v1/ai/config", token)
+
+    suspend fun listModels(base: String, token: String): ModelCatalog =
+        get(base, "/v1/models", token)
+
     suspend fun pull(
         base: String,
         token: String,
@@ -147,6 +207,21 @@ class OpenLifeClient(
         val req = Request.Builder()
             .url(join(base, path))
             .get()
+            .apply { if (!token.isNullOrBlank()) header("Authorization", "Bearer $token") }
+            .build()
+        execute(req)
+    }
+
+    private suspend inline fun <reified T, reified B> put(
+        base: String,
+        path: String,
+        body: B,
+        token: String?,
+    ): T = withContext(Dispatchers.IO) {
+        val payload = json.encodeToString(body)
+        val req = Request.Builder()
+            .url(join(base, path))
+            .put(payload.toRequestBody(JSON))
             .apply { if (!token.isNullOrBlank()) header("Authorization", "Bearer $token") }
             .build()
         execute(req)

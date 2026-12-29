@@ -9,7 +9,7 @@ final class LocalStore {
     private(set) var tasks: [LocalTask] = []
     var folders: [LocalFolder] = []
     var channels: [LocalChannel] = []
-    var channelMessages: [LocalChannelMessage] = []
+    var channelMessages: [LocalMessage] = []
 
     init(path: String? = nil) throws {
         let file = path ?? Self.defaultPath()

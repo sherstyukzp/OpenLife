@@ -9,56 +9,43 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import life.openlife.data.chat.ChatRole
+import life.openlife.data.chat.ChatUiMessage
+import life.openlife.data.chat.apiRole
+import life.openlife.data.chat.parseChatRole
 import life.openlife.data.local.ChannelMessageDao
 import life.openlife.data.local.ChannelMessageEntity
 import life.openlife.data.local.MutationDao
 import life.openlife.data.local.PendingMutationEntity
 
-enum class ChatRole {
-    User,
-    Assistant,
-}
-
-fun parseChatRole(raw: String?): ChatRole =
-    if (raw.equals("assistant", ignoreCase = true) || raw.equals("ai", ignoreCase = true)) {
-        ChatRole.Assistant
-    } else {
-        ChatRole.User
-    }
-
-fun ChatRole.wireName(): String = when (this) {
-    ChatRole.User -> "user"
-    ChatRole.Assistant -> "assistant"
-}
-
-data class ChannelMessage(
-    val clientId: String,
-    val channelClientId: String,
-    val role: ChatRole,
-    val body: String,
-    val pending: Boolean,
-    val createdAt: String,
-)
-
 class MessageRepository(
     private val messageDao: ChannelMessageDao,
     private val mutationDao: MutationDao,
 ) {
-    fun observe(channelId: String): Flow<List<ChannelMessage>> = combine(
+    fun observe(channelId: String): Flow<List<ChatUiMessage>> = combine(
         messageDao.observeInChannel(channelId),
         mutationDao.observePendingClientIds(),
-    ) { rows, pendingIds ->
-        val pending = pendingIds.toSet()
+    ) { rows, _ ->
         rows.map { row ->
-            ChannelMessage(
+            ChatUiMessage(
                 clientId = row.clientId,
-                channelClientId = row.channelClientId,
+                channelId = row.channelClientId,
                 role = parseChatRole(row.role),
-                body = row.body,
-                pending = row.clientId in pending,
+                content = row.body,
                 createdAt = row.createdAt,
             )
         }
+    }
+
+    suspend fun append(channelId: String, role: String, content: String): ChatUiMessage {
+        val entity = create(channelId, content, parseChatRole(role))
+        return ChatUiMessage(
+            clientId = entity.clientId,
+            channelId = entity.channelClientId,
+            role = parseChatRole(entity.role),
+            content = entity.body,
+            createdAt = entity.createdAt,
+        )
     }
 
     suspend fun create(
@@ -74,7 +61,7 @@ class MessageRepository(
         val entity = ChannelMessageEntity(
             clientId = clientId,
             channelClientId = channelClientId,
-            role = role.wireName(),
+            role = role.apiRole(),
             body = trimmed,
             version = 1,
             baseVersion = 0,
@@ -132,7 +119,7 @@ class MessageRepository(
         val body = payload["body"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         val channelId = payload["channel_client_id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (body.isEmpty() || channelId.isEmpty()) return
-        val role = parseChatRole(payload["role"]?.jsonPrimitive?.contentOrNull).wireName()
+        val role = parseChatRole(payload["role"]?.jsonPrimitive?.contentOrNull ?: "user").apiRole()
         val now = Instant.now().toString()
         val existing = messageDao.get(clientId)
         messageDao.upsert(

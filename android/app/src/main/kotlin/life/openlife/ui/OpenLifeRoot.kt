@@ -14,7 +14,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import life.openlife.di.AppContainer
 import life.openlife.ui.chat.ChannelChatScreen
-import life.openlife.ui.chat.ChannelChatViewModel
+import life.openlife.ui.chat.ChatViewModel
 import life.openlife.ui.connect.ConnectScreen
 import life.openlife.ui.connect.ConnectViewModel
 import life.openlife.ui.drawer.ChannelDrawerSheet
@@ -91,15 +91,11 @@ private fun SignedInApp(container: AppContainer) {
         when (dest) {
             Dest.Chat -> {
                 val channel = selected ?: drawerUi.defaultChannel
-                val vm: ChannelChatViewModel = viewModel(
+                val vm: ChatViewModel = viewModel(
                     key = channel.id,
-                    factory = ChannelChatViewModel.factory(container, channel.id),
+                    factory = ChatViewModel.factory(container, channel),
                 )
-                ChannelChatScreen(
-                    channel = channel,
-                    vm = vm,
-                    onOpenDrawer = openDrawer,
-                )
+                ChannelChatScreen(vm = vm, onOpenDrawer = openDrawer)
             }
             Dest.Settings -> {
                 val vm: SettingsViewModel = viewModel(

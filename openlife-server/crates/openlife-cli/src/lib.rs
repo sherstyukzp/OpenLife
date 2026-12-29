@@ -63,6 +63,33 @@ enum Commands {
     Projects(ProjectsCmd),
     #[command(subcommand)]
     Finance(FinanceCmd),
+    #[command(subcommand)]
+    Models(ModelsCmd),
+}
+
+#[derive(Subcommand, Debug, Clone, PartialEq)]
+enum ModelsCmd {
+    List,
+    Get {
+        kind: String,
+        version: String,
+        filename: String,
+        #[arg(short, long)]
+        output: Option<std::path::PathBuf>,
+    },
+    Put {
+        kind: String,
+        version: String,
+        file: std::path::PathBuf,
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long)]
+        format: Option<i32>,
+        #[arg(long)]
+        level: Option<i32>,
+        #[arg(long)]
+        role: Option<String>,
+    },
 }
 
 #[derive(Subcommand, Debug, Clone, PartialEq)]
@@ -490,6 +517,64 @@ pub(crate) async fn exec(session: &mut Session, command: Commands) -> Result<Val
         Commands::Notes(cmd) => exec_notes(session, cmd).await,
         Commands::Projects(cmd) => exec_projects(session, cmd).await,
         Commands::Finance(cmd) => exec_finance(session, cmd).await,
+        Commands::Models(cmd) => exec_models(session, cmd).await,
+    }
+}
+
+async fn exec_models(session: &Session, cmd: ModelsCmd) -> Result<Value> {
+    session.client().require_auth()?;
+    match cmd {
+        ModelsCmd::List => session.client().get("/v1/models").await,
+        ModelsCmd::Get {
+            kind,
+            version,
+            filename,
+            output,
+        } => {
+            let path = format!("/v1/models/{kind}/{version}/{filename}");
+            let bytes = session.client().get_bytes(&path).await?;
+            if let Some(output) = output {
+                tokio::fs::write(&output, &bytes).await?;
+                Ok(json!({
+                    "path": path,
+                    "bytes": bytes.len(),
+                    "output": output.display().to_string()
+                }))
+            } else {
+                Ok(json!({
+                    "path": path,
+                    "bytes": bytes.len()
+                }))
+            }
+        }
+        ModelsCmd::Put {
+            kind,
+            version,
+            file,
+            name,
+            format,
+            level,
+            role,
+        } => {
+            let filename = name
+                .or_else(|| file.file_name().map(|n| n.to_string_lossy().into_owned()))
+                .unwrap_or_else(|| "model.bin".into());
+            let bytes = tokio::fs::read(&file).await?;
+            let path = format!("/v1/models/{kind}/{version}/{filename}");
+            let mut extra = Vec::new();
+            let format_s = format.map(|v| v.to_string());
+            let level_s = level.map(|v| v.to_string());
+            if let Some(value) = format_s.as_deref() {
+                extra.push(("x-openlife-format", value));
+            }
+            if let Some(value) = level_s.as_deref() {
+                extra.push(("x-openlife-level", value));
+            }
+            if let Some(value) = role.as_deref() {
+                extra.push(("x-openlife-role", value));
+            }
+            session.client().put_bytes(&path, bytes, &extra).await
+        }
     }
 }
 
@@ -948,6 +1033,9 @@ mod tests {
                 },
             ),
             (&["openlife", "me"], |c| matches!(c, Commands::Me)),
+            (&["openlife", "models", "list"], |c| {
+                matches!(c, Commands::Models(ModelsCmd::List))
+            }),
         ];
         for (args, pred) in cases {
             let cli = Cli::try_parse_from(*args).unwrap_or_else(|e| panic!("{args:?}: {e}"));

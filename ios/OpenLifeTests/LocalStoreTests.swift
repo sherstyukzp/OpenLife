@@ -140,14 +140,14 @@ final class LocalStoreTests: XCTestCase {
             role: .assistant
         )
 
-        XCTAssertEqual(store.messages(in: channelA.clientId).map(\.body), ["only-in-A", "reply-in-A"])
+        XCTAssertEqual(store.messages(in: channelA.clientId).map(\.content), ["only-in-A", "reply-in-A"])
         XCTAssertEqual(store.messages(in: channelA.clientId).map(\.role), [.user, .assistant])
         XCTAssertTrue(store.messages(in: channelB.clientId).isEmpty)
         XCTAssertTrue(store.messages(in: inboxId).isEmpty)
 
         _ = try store.createMessage(channelClientId: inboxId, body: "only-in-use")
-        XCTAssertEqual(store.messages(in: inboxId).map(\.body), ["only-in-use"])
-        XCTAssertEqual(store.messages(in: channelA.clientId).map(\.body), ["only-in-A", "reply-in-A"])
+        XCTAssertEqual(store.messages(in: inboxId).map(\.content), ["only-in-use"])
+        XCTAssertEqual(store.messages(in: channelA.clientId).map(\.content), ["only-in-A", "reply-in-A"])
 
         let pending = try store.pendingMutations().filter { $0.entityType == "channel_message" }
         XCTAssertEqual(pending.count, 3)
@@ -164,9 +164,25 @@ final class LocalStoreTests: XCTestCase {
             version: 2,
             payloadJSON: try ChannelMessagePayload(body: "only-in-B", channelClientId: channelB.clientId).json()
         ))
-        XCTAssertEqual(store.messages(in: channelB.clientId).map(\.body), ["only-in-B"])
-        XCTAssertEqual(store.messages(in: channelA.clientId).map(\.body), ["only-in-A", "reply-in-A"])
-        XCTAssertEqual(store.messages(in: inboxId).map(\.body), ["only-in-use"])
+        XCTAssertEqual(store.messages(in: channelB.clientId).map(\.content), ["only-in-B"])
+        XCTAssertEqual(store.messages(in: channelA.clientId).map(\.content), ["only-in-A", "reply-in-A"])
+        XCTAssertEqual(store.messages(in: inboxId).map(\.content), ["only-in-use"])
+    }
+
+    func testChatStubCreatesPendingTask() throws {
+        let store = try LocalStore.inMemory()
+        let inbox = store.inbox!.clientId
+        _ = try store.appendMessage(channelClientId: inbox, role: .user, content: "Купити молоко")
+        let result = ChatIntent.stub(userText: "Купити молоко", tasks: [])
+        if case .createTask(let title) = result.actions.first {
+            _ = try store.createTask(title: title)
+        } else {
+            XCTFail("expected create_task")
+        }
+        _ = try store.appendMessage(channelClientId: inbox, role: .assistant, content: result.reply)
+        XCTAssertEqual(store.tasks.first?.title, "Купити молоко")
+        XCTAssertEqual(store.tasks.first?.syncStatus, .pending)
+        XCTAssertEqual(store.messages(in: inbox).map(\.role), [.user, .assistant])
     }
 
     func testAcceptedMutationClearsPendingBadge() throws {

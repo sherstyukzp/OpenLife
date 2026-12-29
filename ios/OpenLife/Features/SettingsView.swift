@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Bindable var llm: LLMSettingsStore
     @Bindable var sync: SyncEngine
     @Bindable var store: LocalStore
+    @Bindable private var models = ModelStore.shared
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -12,6 +13,7 @@ struct SettingsView: View {
             Form {
                 hostSection
                 syncSection
+                modelsSection
                 llmSection
                 ownProviderSection
                 accountSection
@@ -54,6 +56,30 @@ struct SettingsView: View {
                 Task { await sync.syncNow(store: store, session: session) }
             }
             .disabled(sync.isSyncing)
+        }
+    }
+
+    private var modelsSection: some View {
+        Section("Моделі") {
+            if models.installed.isEmpty {
+                Text("Голосова й командна моделі ще не завантажені")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(models.installed) { item in
+                    LabeledContent(item.kind) {
+                        Text(item.version).font(.caption.monospaced())
+                    }
+                }
+            }
+            if let message = models.lastMessage {
+                Text(message).font(.footnote).foregroundStyle(.secondary)
+            }
+            Button(models.isPulling ? "Завантаження…" : "Оновити з сервера") {
+                Task { await models.pull(baseURL: sync.lastHost, token: session.accessToken) }
+            }
+            .disabled(models.isPulling)
+            .accessibilityIdentifier("refreshModels")
         }
     }
 
@@ -104,7 +130,10 @@ struct SettingsView: View {
                     if llm.hasOwnKey {
                         Text("Ключ збережено в Keychain").font(.footnote).foregroundStyle(.secondary)
                     }
-                    Button("Зберегти ключ") { llm.saveOwnProvider() }
+                    Button("Зберегти ключ") {
+                        llm.saveOwnProvider()
+                        Task { await pushKeyToHost() }
+                    }
                     if llm.hasOwnKey {
                         Button("Видалити ключ", role: .destructive) { llm.removeOwnKey() }
                     }
@@ -131,9 +160,28 @@ struct SettingsView: View {
 
     private var lanSidecarLabel: String {
         switch llm.lanConfigEnabled {
-        case true: return "живий"
+        case true: return "ключ на LAN"
         case false: return "недоступний"
         case nil: return "не перевірено"
+        }
+    }
+
+    private func pushKeyToHost() async {
+        guard let host = sync.lastHost, let token = session.accessToken else { return }
+        guard let key = KeychainStore.load(account: llm.ownKind.keychainAccount), !key.isEmpty else { return }
+        do {
+            _ = try await APIClient().putLlmKey(
+                baseURL: host,
+                token: token,
+                body: LlmKeyRequest(
+                    kind: llm.ownKind.rawValue,
+                    baseURL: llm.ownBaseURL,
+                    model: llm.ownModel,
+                    apiKey: key
+                )
+            )
+        } catch {
+            llm.lastError = error.localizedDescription
         }
     }
 

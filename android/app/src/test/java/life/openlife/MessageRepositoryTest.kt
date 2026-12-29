@@ -11,7 +11,7 @@ import life.openlife.data.local.ChannelMessageDao
 import life.openlife.data.local.ChannelMessageEntity
 import life.openlife.data.local.MutationDao
 import life.openlife.data.local.PendingMutationEntity
-import life.openlife.data.repo.ChatRole
+import life.openlife.data.chat.ChatRole
 import life.openlife.data.repo.DEFAULT_CHANNEL_ID
 import life.openlife.data.repo.MessageRepository
 import org.junit.Assert.assertEquals
@@ -29,7 +29,7 @@ class MessageRepositoryTest {
         repo.create("channel-a", "reply-in-A", ChatRole.Assistant)
 
         val inA = repo.observe("channel-a").first()
-        assertEquals(listOf("only-in-A", "reply-in-A"), inA.map { it.body })
+        assertEquals(listOf("only-in-A", "reply-in-A"), inA.map { it.content })
         assertEquals(listOf(ChatRole.User, ChatRole.Assistant), inA.map { it.role })
         assertTrue(repo.observe("channel-b").first().isEmpty())
         assertTrue(repo.observe(DEFAULT_CHANNEL_ID).first().isEmpty())
@@ -58,8 +58,8 @@ class MessageRepositoryTest {
             archived = false,
         )
 
-        assertEquals(listOf("only-in-A"), repo.observe("channel-a").first().map { it.body })
-        assertEquals(listOf("only-in-B"), repo.observe("channel-b").first().map { it.body })
+        assertEquals(listOf("only-in-A"), repo.observe("channel-a").first().map { it.content })
+        assertEquals(listOf("only-in-B"), repo.observe("channel-b").first().map { it.content })
         assertTrue(repo.observe(DEFAULT_CHANNEL_ID).first().isEmpty())
     }
 }
