@@ -651,6 +651,36 @@ async fn get_raw(
 }
 
 #[tokio::test]
+async fn models_page_is_public_html() {
+    let app = app().await;
+    for uri in ["/models", "/"] {
+        let res = app
+            .clone()
+            .oneshot(
+                axum::http::Request::builder()
+                    .uri(uri)
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), 200, "{uri}");
+        let ct = res
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("");
+        assert!(ct.starts_with("text/html"), "{uri} content-type {ct}");
+        let html = String::from_utf8(res.into_body().collect().await.unwrap().to_bytes().to_vec())
+            .unwrap();
+        assert!(html.contains("Увійти"), "{uri}");
+        assert!(html.contains("/v1/auth/token"), "{uri}");
+        assert!(html.contains("/v1/models/"), "{uri}");
+        assert!(html.contains("method: \"PUT\""), "{uri}");
+    }
+}
+
+#[tokio::test]
 async fn registered_user_lists_and_downloads_command_model() {
     let app = app().await;
     let (status, tokens) = post(
