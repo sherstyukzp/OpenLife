@@ -250,6 +250,55 @@ final class ChatIntentTests: XCTestCase {
     }
 }
 
+final class ModelStoreTests: XCTestCase {
+    func testJobsDownloadsLatestWhenMissingLocally() {
+        let remote = [
+            ModelRelease(
+                kind: "command",
+                version: "old",
+                format: 7,
+                level: 1,
+                role: nil,
+                latest: false,
+                files: [ModelFile(name: "nlu.int8.onnx", bytes: 3, sha256: "aaa", path: "/v1/models/command/old/nlu.int8.onnx")]
+            ),
+            ModelRelease(
+                kind: "command",
+                version: "light_2026.12.29",
+                format: 7,
+                level: 1,
+                role: nil,
+                latest: true,
+                files: [ModelFile(name: "nlu.int8.onnx", bytes: 4, sha256: "bbb", path: "/v1/models/command/light_2026.12.29/nlu.int8.onnx")]
+            ),
+        ]
+        let jobs = ModelStore.jobs(remote: remote, installed: [])
+        XCTAssertEqual(jobs.map(\.version), ["light_2026.12.29"])
+    }
+
+    func testJobsSkipsMatchingChecksum() {
+        let file = ModelFile(name: "nlu.int8.onnx", bytes: 4, sha256: "bbb", path: "/x")
+        let remote = [
+            ModelRelease(kind: "command", version: "v1", format: nil, level: nil, role: nil, latest: true, files: [file]),
+        ]
+        let installed = [
+            ModelStore.InstalledModel(kind: "command", version: "v1", files: ["nlu.int8.onnx": "bbb"]),
+        ]
+        XCTAssertTrue(ModelStore.jobs(remote: remote, installed: installed).isEmpty)
+    }
+
+    func testJobsRedownloadsWhenHashDiffers() {
+        let file = ModelFile(name: "nlu.int8.onnx", bytes: 4, sha256: "new", path: "/x")
+        let remote = [
+            ModelRelease(kind: "command", version: "v1", format: nil, level: nil, role: nil, latest: true, files: [file]),
+        ]
+        let installed = [
+            ModelStore.InstalledModel(kind: "command", version: "v1", files: ["nlu.int8.onnx": "old"]),
+        ]
+        XCTAssertEqual(ModelStore.jobs(remote: remote, installed: installed).map(\.version), ["v1"])
+    }
+}
+
 final class RegisterRequestTests: XCTestCase {
     func testRegisterBodyHasNameEmailPasswordAndOmitsInviteCode() throws {
         let body = RegisterRequest(

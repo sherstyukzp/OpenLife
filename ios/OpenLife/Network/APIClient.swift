@@ -89,6 +89,28 @@ struct APIClient: Sendable {
         try await send(baseURL + "/v1/ai/key", method: "PUT", body: body, token: token)
     }
 
+    func listModels(baseURL: String, token: String) async throws -> ModelCatalog {
+        try await get(baseURL + "/v1/models", token: token)
+    }
+
+    func downloadModel(baseURL: String, path: String, token: String) async throws -> URL {
+        guard let url = URL(string: baseURL + path) else { throw APIClientError.invalidURL }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 600
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (temp, response) = try await session.download(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+            throw APIClientError.http(status, "HTTP \(status)")
+        }
+        let kept = FileManager.default.temporaryDirectory.appendingPathComponent("ol-model-\(UUID().uuidString)")
+        if FileManager.default.fileExists(atPath: kept.path) {
+            try FileManager.default.removeItem(at: kept)
+        }
+        try FileManager.default.moveItem(at: temp, to: kept)
+        return kept
+    }
+
     func firstReachableHost(_ candidates: [String]) async -> String? {
         for url in candidates {
             if await health(baseURL: url) { return url }

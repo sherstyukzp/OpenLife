@@ -8,9 +8,10 @@ async fn app() -> axum::Router {
     let dir = tempfile::tempdir().unwrap();
     let cfg = Config::for_test(dir.path(), "test-secret-key-32-bytes-minimum!");
     std::fs::create_dir_all(cfg.data_dir.join("backups")).unwrap();
+    std::fs::create_dir_all(cfg.models_dir()).unwrap();
     let pool = db::connect(&cfg.database_path()).await.unwrap();
     db::migrate(&pool).await.unwrap();
-    let state = AppState { pool, config: cfg };
+    let state = AppState::new(pool, cfg);
     std::mem::forget(dir);
     router(state)
 }
@@ -467,4 +468,173 @@ async fn share_hooks_table_exists() {
         .execute(&pool)
         .await
         .unwrap();
+}
+
+async fn put_bytes(
+    app: &axum::Router,
+    uri: &str,
+    token: &str,
+    bytes: &[u8],
+    extra: &[(&str, &str)],
+) -> (StatusCode, Value) {
+    let mut builder = axum::http::Request::builder()
+        .method("PUT")
+        .uri(uri)
+        .header("content-type", "application/octet-stream")
+        .header("authorization", format!("Bearer {token}"));
+    for (name, value) in extra {
+        builder = builder.header(*name, *value);
+    }
+    let res = app
+        .clone()
+        .oneshot(
+            builder
+                .body(axum::body::Body::from(bytes.to_vec()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    (res.status(), json_body(res).await)
+}
+
+async fn get_raw(
+    app: &axum::Router,
+    uri: &str,
+    token: Option<&str>,
+) -> (StatusCode, Vec<u8>, Value) {
+    let mut builder = axum::http::Request::builder().uri(uri);
+    if let Some(token) = token {
+        builder = builder.header("authorization", format!("Bearer {token}"));
+    }
+    let res = app
+        .clone()
+        .oneshot(builder.body(axum::body::Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let json =
+        serde_json::from_slice(&bytes).unwrap_or(json!({ "raw": String::from_utf8_lossy(&bytes) }));
+    (status, bytes.to_vec(), json)
+}
+
+#[tokio::test]
+async fn registered_user_lists_and_downloads_command_model() {
+    let app = app().await;
+    let (status, tokens) = post(
+        &app,
+        "/v1/auth/register",
+        None,
+        json!({"email":"models@home.local","password":"secret1"}),
+    )
+    .await;
+    assert_eq!(status, 200, "{tokens:?}");
+    let access = tokens["access_token"].as_str().unwrap();
+
+    let (status, body, _) = get_raw(&app, "/v1/models", None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body:?}");
+
+    let (status, list) = get_auth(&app, "/v1/models", access).await;
+    assert_eq!(status, 200, "{list:?}");
+    assert_eq!(list["models"].as_array().unwrap().len(), 0);
+
+    let payload = b"nlu-int8-stub";
+    let (status, uploaded) = put_bytes(
+        &app,
+        "/v1/models/command/light_2026.12.29/nlu.int8.onnx",
+        access,
+        payload,
+        &[("x-openlife-format", "7"), ("x-openlife-level", "1")],
+    )
+    .await;
+    assert_eq!(status, 200, "{uploaded:?}");
+    assert_eq!(uploaded["kind"], "command");
+    assert_eq!(uploaded["version"], "light_2026.12.29");
+    assert_eq!(uploaded["latest"], true);
+    assert_eq!(uploaded["files"][0]["name"], "nlu.int8.onnx");
+    assert_eq!(uploaded["files"][0]["bytes"], payload.len() as i64);
+    let sha = uploaded["files"][0]["sha256"].as_str().unwrap();
+    assert_eq!(sha.len(), 64);
+    assert_eq!(
+        uploaded["files"][0]["path"],
+        "/v1/models/command/light_2026.12.29/nlu.int8.onnx"
+    );
+
+    let (status, list) = get_auth(&app, "/v1/models", access).await;
+    assert_eq!(status, 200);
+    assert_eq!(list["models"].as_array().unwrap().len(), 1);
+    assert_eq!(list["models"][0]["kind"], "command");
+    assert_eq!(list["models"][0]["latest"], true);
+
+    let (status, bytes, err) = get_raw(
+        &app,
+        "/v1/models/command/light_2026.12.29/nlu.int8.onnx",
+        Some(access),
+    )
+    .await;
+    assert_eq!(status, 200, "{err:?}");
+    assert_eq!(bytes, payload);
+
+    let (status, second_tokens) = post(
+        &app,
+        "/v1/auth/register",
+        None,
+        json!({"email":"other@home.local","password":"secret1"}),
+    )
+    .await;
+    assert_eq!(status, 200, "{second_tokens:?}");
+    let second = second_tokens["access_token"].as_str().unwrap();
+    let (status, bytes, _) = get_raw(
+        &app,
+        "/v1/models/command/light_2026.12.29/nlu.int8.onnx",
+        Some(second),
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(bytes, payload);
+
+    let replaced = b"nlu-int8-replaced";
+    let (status, uploaded) = put_bytes(
+        &app,
+        "/v1/models/command/light_2026.12.29/nlu.int8.onnx",
+        second,
+        replaced,
+        &[],
+    )
+    .await;
+    assert_eq!(status, 200, "{uploaded:?}");
+    assert_ne!(uploaded["files"][0]["sha256"].as_str().unwrap(), sha);
+
+    let (status, denied) = put_bytes(
+        &app,
+        "/v1/models/command/../nlu.int8.onnx",
+        access,
+        payload,
+        &[],
+    )
+    .await;
+    assert!(
+        status.is_client_error(),
+        "path traversal must not upload: {status} {denied}"
+    );
+
+    let (status, denied) =
+        put_bytes(&app, "/v1/models/llm/x/model.bin", access, payload, &[]).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{denied:?}");
+
+    let (status, voice) = put_bytes(
+        &app,
+        "/v1/models/voice/parakeet_2026.12.29/model.zip",
+        access,
+        b"zip-stub",
+        &[
+            ("x-openlife-role", "recognition"),
+            ("x-openlife-format", "1"),
+        ],
+    )
+    .await;
+    assert_eq!(status, 200, "{voice:?}");
+    assert_eq!(voice["kind"], "voice");
+    assert_eq!(voice["role"], "recognition");
+    assert_eq!(voice["latest"], true);
 }

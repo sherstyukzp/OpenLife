@@ -57,6 +57,7 @@ fun SettingsScreen(
         onLanUrl = vm::setLanUrl,
         onTailscaleUrl = vm::setTailscaleUrl,
         onSignOut = vm::signOut,
+        onRefreshModels = vm::refreshModels,
         onOpenDrawer = onOpenDrawer,
         onClose = onClose,
         modifier = modifier,
@@ -74,6 +75,7 @@ fun SettingsScreen(
     onLanUrl: (String) -> Unit,
     onTailscaleUrl: (String) -> Unit,
     onSignOut: () -> Unit,
+    onRefreshModels: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
     onClose: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -131,6 +133,30 @@ fun SettingsScreen(
                     .testTag("sign_out"),
             ) {
                 Text("Вийти")
+            }
+            Text("Моделі", style = MaterialTheme.typography.titleMedium)
+            if (state.installedModels.isEmpty()) {
+                Text(
+                    "Голосова й командна моделі ще не завантажені",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            } else {
+                state.installedModels.forEach { item ->
+                    Text(
+                        "${item.kind}: ${item.version}",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+            state.modelMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            OutlinedButton(
+                onClick = onRefreshModels,
+                enabled = !state.modelsPulling,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("refresh_models"),
+            ) {
+                Text(if (state.modelsPulling) "Завантаження…" else "Оновити з сервера")
             }
             Text(
                 "Один активний режим. Немає автоперемикання, якщо LAN або вендор недоступні.",

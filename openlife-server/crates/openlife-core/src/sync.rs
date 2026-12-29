@@ -4,6 +4,8 @@ use serde_json::Value;
 
 pub const MAX_RECORDS_PER_BATCH: usize = 500;
 pub const MAX_PAYLOAD_SIZE_BYTES: usize = 5 * 1024 * 1024;
+/// Voice and command artifacts on disk; uploads stream to `DATA_DIR/models`.
+pub const MAX_MODEL_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 pub const MAX_PULL_RECORDS: i64 = 2000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

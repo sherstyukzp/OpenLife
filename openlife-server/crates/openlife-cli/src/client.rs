@@ -30,9 +30,8 @@ impl Client {
         Ok(())
     }
 
-    fn headers(&self) -> Result<HeaderMap> {
+    fn auth_headers(&self) -> Result<HeaderMap> {
         let mut headers = HeaderMap::new();
-        headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
         if let Some(key) = &self.api_key {
             headers.insert(
                 "X-API-Key",
@@ -45,6 +44,12 @@ impl Client {
                 HeaderValue::from_str(&value).context("auth header")?,
             );
         }
+        Ok(headers)
+    }
+
+    fn headers(&self) -> Result<HeaderMap> {
+        let mut headers = self.auth_headers()?;
+        headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
         Ok(headers)
     }
 
@@ -95,5 +100,58 @@ impl Client {
     ) -> Result<T> {
         let value = self.request(method, path, body).await?;
         serde_json::from_value(value).context("decode json")
+    }
+
+    pub async fn get_bytes(&self, path: &str) -> Result<Vec<u8>> {
+        let url = format!("{}{path}", self.base);
+        let resp = self
+            .http
+            .request(Method::GET, &url)
+            .headers(self.auth_headers()?)
+            .send()
+            .await
+            .with_context(|| format!("{url}"))?;
+        let status = resp.status();
+        let bytes = resp.bytes().await.context("read body")?;
+        if !status.is_success() {
+            bail!("HTTP {status}: {}", String::from_utf8_lossy(&bytes));
+        }
+        Ok(bytes.to_vec())
+    }
+
+    pub async fn put_bytes(
+        &self,
+        path: &str,
+        bytes: Vec<u8>,
+        extra: &[(&str, &str)],
+    ) -> Result<Value> {
+        let url = format!("{}{path}", self.base);
+        let mut headers = self.auth_headers()?;
+        headers.insert(
+            CONTENT_TYPE,
+            HeaderValue::from_static("application/octet-stream"),
+        );
+        for (name, value) in extra {
+            headers.insert(
+                reqwest::header::HeaderName::from_bytes(name.as_bytes()).context("header name")?,
+                HeaderValue::from_str(value).context("header value")?,
+            );
+        }
+        let resp = self
+            .http
+            .request(Method::PUT, &url)
+            .headers(headers)
+            .body(bytes)
+            .send()
+            .await
+            .with_context(|| format!("{url}"))?;
+        let status = resp.status();
+        let body = resp.bytes().await.context("read body")?;
+        let value: Value = serde_json::from_slice(&body)
+            .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&body).into_owned()));
+        if !status.is_success() {
+            bail!("HTTP {status}: {value}");
+        }
+        Ok(value)
     }
 }
