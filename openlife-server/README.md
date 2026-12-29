@@ -12,11 +12,11 @@ cp .env.example .env
 cargo run -p openlife-server
 ```
 
-Listens on `0.0.0.0:8787`. Data: `./data/openlife.sqlite3`. Backup copies go to `./data/backups/` (`POST /v1/backup` while signed in, plus a daily copy). Voice and command/NLU artifacts live in `./data/models/` (`GET`/`PUT /v1/models…`). The process stores and serves those files; it does not train or run them.
+Listens on `0.0.0.0:8787`. Data: `./data/openlife.sqlite3`. Backup copies go to `./data/backups/` (`POST /v1/backup` while signed in, plus a daily copy). Voice and command/NLU artifacts live in `./data/models/` (`GET`/`PUT`/`DELETE /v1/models…`). The process stores and serves those files; it does not train or run them.
 
 - Health: `GET /health`
 - Ready: `GET /readyz`
-- Models UI: `GET /` and `GET /models` (login, then list + multi-file PUT)
+- Models UI: `GET /` and `GET /models` (login, then list, multi-file PUT, delete file or version)
 - OpenAPI: `/docs` and `/openapi.json`
 - Meta: `GET /v1/meta` (`setup_required`; `has_admin` is true once any user exists)
 - First user creates the house: `POST /v1/auth/register`
@@ -32,10 +32,12 @@ The server does **not** run an LLM. `POST /v1/chat/completions` and `POST /v1/sp
 
 On-device models (any signed-in user):
 
-- Browser: open `http://127.0.0.1:8787/models`, sign in, pick kind/version/format/level/role, upload files
+- Browser: open `http://127.0.0.1:8787/models`, sign in, pick kind/version/format/level/role, upload files, or delete a file/version from the catalog
 - `GET /v1/models` — versioned catalog (`command` and `voice`)
 - `GET /v1/models/{kind}/{version}/{filename}` — download
 - `PUT /v1/models/{kind}/{version}/{filename}` — upload/replace (optional headers `x-openlife-format`, `x-openlife-level`, `x-openlife-role`)
+- `DELETE /v1/models/{kind}/{version}/{filename}` — remove one file
+- `DELETE /v1/models/{kind}/{version}` — remove a whole version
 - CLI: `openlife models list`, `openlife models put command light_2026.12.29 ./nlu.int8.onnx`, `openlife models get … -o ./out`
 
 ## systemd (default on Ubuntu mini-PC)

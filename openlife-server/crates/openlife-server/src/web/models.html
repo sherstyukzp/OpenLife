@@ -59,7 +59,21 @@
       cursor: pointer;
     }
     button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--border); }
+    button.danger {
+      background: transparent;
+      color: var(--danger);
+      border: 1px solid var(--danger);
+      padding: .25rem .55rem;
+      font-size: .8rem;
+    }
     button:disabled { opacity: .55; cursor: wait; }
+    .file-row {
+      display: flex;
+      justify-content: space-between;
+      gap: .5rem;
+      align-items: center;
+      margin: .2rem 0;
+    }
     .status { min-height: 1.3em; margin: .4rem 0 0; }
     .status.err { color: var(--danger); }
     .status.ok { color: var(--accent); }
@@ -76,7 +90,7 @@
 <body>
   <main>
     <h1>OpenLife — моделі</h1>
-    <p class="hint">Залити command / voice файли на цей сервер. PUT іде в існуючі <code>/v1/models/…</code>.</p>
+    <p class="hint">Залити або видалити command / voice файли на цьому сервері. PUT і DELETE йдуть у <code>/v1/models/…</code>.</p>
 
     <section id="login" class="card">
       <h2>Увійти</h2>
@@ -102,6 +116,7 @@
       <section class="card">
         <h2>Каталог</h2>
         <div id="catalog"><p class="empty">Завантаження…</p></div>
+        <p class="status" id="catalog-status"></p>
       </section>
 
       <section class="card">
@@ -149,6 +164,7 @@
     const loginStatus = document.getElementById("login-status");
     const uploadStatus = document.getElementById("upload-status");
     const catalogEl = document.getElementById("catalog");
+    const catalogStatus = document.getElementById("catalog-status");
 
     function token() { return sessionStorage.getItem(TOKEN_KEY); }
 
@@ -228,6 +244,7 @@
     document.getElementById("logout").addEventListener("click", showLogin);
 
     async function loadCatalog() {
+      setStatus(catalogStatus, "");
       catalogEl.innerHTML = "<p class=\"empty\">Завантаження…</p>";
       const res = await fetch("/v1/models", {
         headers: { authorization: "Bearer " + token() },
@@ -248,7 +265,12 @@
         return;
       }
       const rows = models.map((m) => {
-        const files = (m.files || []).map((f) => esc(f.name) + " (" + f.bytes + " Б)").join("<br>");
+        const files = (m.files || []).map((f) => {
+          return "<div class=\"file-row\"><span>" + esc(f.name) + " (" + f.bytes + " Б)</span>" +
+            "<button type=\"button\" class=\"danger\" data-delete=\"file\" data-kind=\"" +
+            esc(m.kind) + "\" data-version=\"" + esc(m.version) + "\" data-filename=\"" +
+            esc(f.name) + "\">Видалити</button></div>";
+        }).join("");
         const meta = [
           m.format != null ? "format " + m.format : "",
           m.level != null ? "level " + m.level : "",
@@ -256,11 +278,50 @@
           m.latest ? "latest" : "",
         ].filter(Boolean).join(" · ");
         return "<tr><td>" + esc(m.kind) + "</td><td>" + esc(m.version) + "</td><td>" +
-          esc(meta) + "</td><td class=\"files\">" + files + "</td></tr>";
+          esc(meta) + "</td><td class=\"files\">" + files + "</td><td>" +
+          "<button type=\"button\" class=\"danger\" data-delete=\"version\" data-kind=\"" +
+          esc(m.kind) + "\" data-version=\"" + esc(m.version) +
+          "\">Видалити версію</button></td></tr>";
       }).join("");
-      catalogEl.innerHTML = "<table><thead><tr><th>Тип</th><th>Версія</th><th>Мета</th><th>Файли</th></tr></thead><tbody>" +
+      catalogEl.innerHTML = "<table><thead><tr><th>Тип</th><th>Версія</th><th>Мета</th><th>Файли</th><th></th></tr></thead><tbody>" +
         rows + "</tbody></table>";
     }
+
+    catalogEl.addEventListener("click", async (ev) => {
+      const btn = ev.target.closest("button[data-delete]");
+      if (!btn) return;
+      const what = btn.getAttribute("data-delete");
+      const kind = btn.getAttribute("data-kind") || "";
+      const version = btn.getAttribute("data-version") || "";
+      const filename = btn.getAttribute("data-filename") || "";
+      const path = what === "version"
+        ? "/v1/models/" + encodeURIComponent(kind) + "/" + encodeURIComponent(version)
+        : "/v1/models/" + encodeURIComponent(kind) + "/" + encodeURIComponent(version) +
+          "/" + encodeURIComponent(filename);
+      const msg = what === "version"
+        ? "Видалити всю версію " + kind + "/" + version + "?"
+        : "Видалити файл " + filename + " з " + kind + "/" + version + "?";
+      if (!confirm(msg)) return;
+      btn.disabled = true;
+      setStatus(catalogStatus, "");
+      try {
+        const res = await fetch(path, {
+          method: "DELETE",
+          headers: { authorization: "Bearer " + token() },
+        });
+        if (res.status === 401) {
+          showLogin();
+          setStatus(loginStatus, "Сесію закінчено. Увійдіть знову.", false);
+          return;
+        }
+        if (!res.ok) throw new Error(await readError(res));
+        await loadCatalog();
+        setStatus(catalogStatus, "Видалено.", true);
+      } catch (err) {
+        btn.disabled = false;
+        setStatus(catalogStatus, err.message, false);
+      }
+    });
 
     document.getElementById("upload-form").addEventListener("submit", async (ev) => {
       ev.preventDefault();
