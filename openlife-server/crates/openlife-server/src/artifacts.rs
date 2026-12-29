@@ -8,9 +8,9 @@ use crate::util::now;
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE, ETAG};
-use axum::http::{HeaderMap, HeaderName, HeaderValue};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{delete, get};
 use axum::{Json, Router};
 use http_body_util::BodyExt;
 use openlife_core::MAX_MODEL_BYTES;
@@ -25,9 +25,12 @@ const CATALOG_FILE: &str = "catalog.json";
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/models", get(list_models))
+        .route("/models/{kind}/{version}", delete(delete_model_version))
         .route(
             "/models/{kind}/{version}/{filename}",
-            get(download_model).put(upload_model),
+            get(download_model)
+                .put(upload_model)
+                .delete(delete_model_file),
         )
         .layer(DefaultBodyLimit::max(MAX_MODEL_BYTES as usize))
 }
@@ -193,6 +196,94 @@ async fn upload_model(
         .find(|m| m.kind == kind.as_str() && m.version == version)
         .ok_or_else(|| AppError::Internal("каталог не оновився".into()))?;
     Ok(Json(release))
+}
+
+async fn delete_model_file(
+    State(state): State<AppState>,
+    _user: AuthUser,
+    Path((kind, version, filename)): Path<(String, String, String)>,
+) -> Result<StatusCode, AppError> {
+    let kind = ModelKind::parse(&kind)?;
+    validate_segment(&version)?;
+    validate_segment(&filename)?;
+    let root = state.config.models_dir();
+    let path = file_path(&root, kind, &version, &filename);
+    let _guard = state.artifacts.lock().await;
+    if !path.is_file() {
+        return Err(AppError::NotFound("модель не знайдено".into()));
+    }
+    tokio::fs::remove_file(&path)
+        .await
+        .map_err(|e| AppError::Internal(e.to_string()))?;
+    maybe_remove_empty_version_dir(&root.join(kind.as_str()).join(&version)).await?;
+    persist_catalog_from_disk(&root).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn delete_model_version(
+    State(state): State<AppState>,
+    _user: AuthUser,
+    Path((kind, version)): Path<(String, String)>,
+) -> Result<StatusCode, AppError> {
+    let kind = ModelKind::parse(&kind)?;
+    validate_segment(&version)?;
+    let root = state.config.models_dir();
+    let dest_dir = root.join(kind.as_str()).join(&version);
+    let _guard = state.artifacts.lock().await;
+    let mut catalog = load_catalog(&root).await?;
+    let in_catalog = catalog
+        .models
+        .iter()
+        .any(|m| m.kind == kind.as_str() && m.version == version);
+    let on_disk = dest_dir.is_dir();
+    if !in_catalog && !on_disk {
+        return Err(AppError::NotFound("модель не знайдено".into()));
+    }
+    if on_disk {
+        tokio::fs::remove_dir_all(&dest_dir)
+            .await
+            .map_err(|e| AppError::Internal(e.to_string()))?;
+    }
+    catalog
+        .models
+        .retain(|m| !(m.kind == kind.as_str() && m.version == version));
+    save_catalog(&root, &catalog).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn persist_catalog_from_disk(root: &FsPath) -> Result<(), AppError> {
+    let catalog = load_catalog(root).await?;
+    save_catalog(root, &catalog).await
+}
+
+async fn maybe_remove_empty_version_dir(dir: &FsPath) -> Result<(), AppError> {
+    if !dir.is_dir() {
+        return Ok(());
+    }
+    let mut entries = tokio::fs::read_dir(dir)
+        .await
+        .map_err(|e| AppError::Internal(e.to_string()))?;
+    while let Some(entry) = entries
+        .next_entry()
+        .await
+        .map_err(|e| AppError::Internal(e.to_string()))?
+    {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') || validate_segment(&name).is_err() {
+            continue;
+        }
+        let meta = entry
+            .metadata()
+            .await
+            .map_err(|e| AppError::Internal(e.to_string()))?;
+        if meta.is_file() {
+            return Ok(());
+        }
+    }
+    tokio::fs::remove_dir_all(dir)
+        .await
+        .map_err(|e| AppError::Internal(e.to_string()))?;
+    Ok(())
 }
 
 async fn write_body_hashed(mut body: Body, dest: &FsPath) -> Result<(u64, String), AppError> {
@@ -362,7 +453,11 @@ async fn merge_disk_files(root: &FsPath, catalog: &mut ModelCatalog) -> Result<(
             }
         }
     }
-    catalog.models.retain(|m| !m.files.is_empty());
+    catalog.models.retain_mut(|release| {
+        let dir = root.join(&release.kind).join(&release.version);
+        release.files.retain(|file| dir.join(&file.name).is_file());
+        !release.files.is_empty()
+    });
     catalog
         .models
         .sort_by(|a, b| a.kind.cmp(&b.kind).then(a.version.cmp(&b.version)));

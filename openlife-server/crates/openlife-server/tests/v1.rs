@@ -677,6 +677,8 @@ async fn models_page_is_public_html() {
         assert!(html.contains("/v1/auth/token"), "{uri}");
         assert!(html.contains("/v1/models/"), "{uri}");
         assert!(html.contains("method: \"PUT\""), "{uri}");
+        assert!(html.contains("method: \"DELETE\""), "{uri}");
+        assert!(html.contains("Видалити"), "{uri}");
     }
 }
 
@@ -799,4 +801,119 @@ async fn registered_user_lists_and_downloads_command_model() {
     assert_eq!(voice["kind"], "voice");
     assert_eq!(voice["role"], "recognition");
     assert_eq!(voice["latest"], true);
+}
+
+#[tokio::test]
+async fn registered_user_deletes_command_model_file_and_version() {
+    let app = app().await;
+    let (status, tokens) = post(
+        &app,
+        "/v1/auth/register",
+        None,
+        json!({"email":"models-del@home.local","password":"secret1"}),
+    )
+    .await;
+    assert_eq!(status, 200, "{tokens:?}");
+    let access = tokens["access_token"].as_str().unwrap();
+
+    let (status, _) = put_bytes(
+        &app,
+        "/v1/models/command/light_webtest/nlu.int8.onnx",
+        access,
+        b"nlu-int8-stub",
+        &[("x-openlife-format", "7"), ("x-openlife-level", "1")],
+    )
+    .await;
+    assert_eq!(status, 200);
+    let (status, _) = put_bytes(
+        &app,
+        "/v1/models/command/light_webtest/labels.json",
+        access,
+        b"{}",
+        &[],
+    )
+    .await;
+    assert_eq!(status, 200);
+
+    let (status, body) =
+        delete_auth(&app, "/v1/models/command/light_webtest/nlu.int8.onnx", None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body:?}");
+
+    let (status, _) = delete_auth(
+        &app,
+        "/v1/models/command/light_webtest/nlu.int8.onnx",
+        Some(access),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (status, list) = get_auth(&app, "/v1/models", access).await;
+    assert_eq!(status, 200, "{list:?}");
+    let models = list["models"].as_array().unwrap();
+    assert_eq!(models.len(), 1);
+    assert_eq!(models[0]["version"], "light_webtest");
+    let names: Vec<&str> = models[0]["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, vec!["labels.json"]);
+
+    let (status, _, err) = get_raw(
+        &app,
+        "/v1/models/command/light_webtest/nlu.int8.onnx",
+        Some(access),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{err:?}");
+
+    let (status, bytes, err) = get_raw(
+        &app,
+        "/v1/models/command/light_webtest/labels.json",
+        Some(access),
+    )
+    .await;
+    assert_eq!(status, 200, "{err:?}");
+    assert_eq!(bytes, b"{}");
+
+    let (status, missing) = delete_auth(
+        &app,
+        "/v1/models/command/light_webtest/nlu.int8.onnx",
+        Some(access),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{missing:?}");
+
+    let (status, _) = delete_auth(&app, "/v1/models/command/light_webtest", Some(access)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (status, list) = get_auth(&app, "/v1/models", access).await;
+    assert_eq!(status, 200, "{list:?}");
+    assert_eq!(list["models"].as_array().unwrap().len(), 0);
+
+    let (status, _, err) = get_raw(
+        &app,
+        "/v1/models/command/light_webtest/labels.json",
+        Some(access),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{err:?}");
+
+    let (status, missing) =
+        delete_auth(&app, "/v1/models/command/light_webtest", Some(access)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{missing:?}");
+}
+
+async fn delete_auth(app: &axum::Router, uri: &str, token: Option<&str>) -> (StatusCode, Value) {
+    let mut builder = axum::http::Request::builder().method("DELETE").uri(uri);
+    if let Some(token) = token {
+        builder = builder.header("authorization", format!("Bearer {token}"));
+    }
+    let res = app
+        .clone()
+        .oneshot(builder.body(axum::body::Body::empty()).unwrap())
+        .await
+        .unwrap();
+    (res.status(), json_body(res).await)
 }
