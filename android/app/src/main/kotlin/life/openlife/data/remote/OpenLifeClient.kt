@@ -35,7 +35,6 @@ data class EmailPasswordBody(
     val email: String,
     val password: String,
     @SerialName("display_name") val displayName: String? = null,
-    @SerialName("invite_code") val inviteCode: String? = null,
 )
 
 @Serializable

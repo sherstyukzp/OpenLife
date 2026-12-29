@@ -31,7 +31,6 @@ class FirstRunScreenshotTest {
                     onEmail = {},
                     onPassword = {},
                     onPairCode = {},
-                    onInviteCode = {},
                     onDisplayName = {},
                     onSubmit = {},
                 )

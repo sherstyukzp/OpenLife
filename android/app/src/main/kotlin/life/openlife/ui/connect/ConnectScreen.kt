@@ -62,7 +62,6 @@ fun ConnectScreen(
         onEmail = vm::setEmail,
         onPassword = vm::setPassword,
         onPairCode = vm::setPairCode,
-        onInviteCode = vm::setInviteCode,
         onDisplayName = vm::setDeviceName,
         onSubmit = {
             when (authTab) {
@@ -85,7 +84,6 @@ fun ConnectScreen(
     onEmail: (String) -> Unit,
     onPassword: (String) -> Unit,
     onPairCode: (String) -> Unit,
-    onInviteCode: (String) -> Unit,
     onDisplayName: (String) -> Unit,
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
@@ -147,7 +145,6 @@ fun ConnectScreen(
                     onDisplayName = onDisplayName,
                     onEmail = onEmail,
                     onPassword = onPassword,
-                    onInviteCode = onInviteCode,
                 )
                 AuthTab.Pair -> PairFields(
                     state = state,
@@ -200,7 +197,6 @@ private fun RegisterFields(
     onDisplayName: (String) -> Unit,
     onEmail: (String) -> Unit,
     onPassword: (String) -> Unit,
-    onInviteCode: (String) -> Unit,
 ) {
     OutlinedTextField(
         value = state.deviceName,
@@ -225,16 +221,6 @@ private fun RegisterFields(
         singleLine = true,
         visualTransformation = PasswordVisualTransformation(),
     )
-    OutlinedTextField(
-        value = state.inviteCode,
-        onValueChange = onInviteCode,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("invite_code"),
-        label = { Text("Код запрошення") },
-        placeholder = { Text("Порожньо для першого користувача") },
-        singleLine = true,
-    )
 }
 
 @Composable
@@ -243,7 +229,7 @@ private fun PairFields(
     onPairCode: (String) -> Unit,
 ) {
     Text(
-        "Другий пристрій того ж користувача — код pairing, не запрошення.",
+        "Другий пристрій того ж користувача — код pairing.",
         style = MaterialTheme.typography.bodySmall,
     )
     OutlinedTextField(

@@ -25,7 +25,6 @@ data class ConnectUiState(
     val email: String = "",
     val password: String = "",
     val pairCode: String = "",
-    val inviteCode: String = "",
     val deviceName: String = "",
     val reachable: Boolean = false,
     val signedIn: Boolean = false,
@@ -37,7 +36,6 @@ private data class ConnectDraft(
     val email: String,
     val password: String,
     val pairCode: String,
-    val inviteCode: String,
 )
 
 class ConnectViewModel(
@@ -49,15 +47,14 @@ class ConnectViewModel(
     private val email = MutableStateFlow("")
     private val password = MutableStateFlow("")
     private val pairCode = MutableStateFlow("")
-    private val inviteCode = MutableStateFlow("")
     private val busy = MutableStateFlow(false)
     private val message = MutableStateFlow<String?>(null)
 
     val ui: StateFlow<ConnectUiState> = combine(
         session.session,
         hostProbe.reachableUrl,
-        combine(email, password, pairCode, inviteCode) { e, p, c, i ->
-            ConnectDraft(e, p, c, i)
+        combine(email, password, pairCode) { e, p, c ->
+            ConnectDraft(e, p, c)
         },
         busy,
         message,
@@ -69,7 +66,6 @@ class ConnectViewModel(
     fun setEmail(value: String) { email.value = value }
     fun setPassword(value: String) { password.value = value }
     fun setPairCode(value: String) { pairCode.value = value }
-    fun setInviteCode(value: String) { inviteCode.value = value }
     fun setDeviceName(value: String) = session.setDeviceName(value)
 
     fun register() = submit { base ->
@@ -77,7 +73,6 @@ class ConnectViewModel(
             email = email.value.trim(),
             password = password.value,
             displayName = session.snapshot().deviceName,
-            inviteCode = inviteCode.value.trim().ifEmpty { null },
         )
         client.register(base, body)
     }
@@ -147,7 +142,6 @@ private fun Session.toUi(
     email = draft.email,
     password = draft.password,
     pairCode = draft.pairCode,
-    inviteCode = draft.inviteCode,
     deviceName = deviceName,
     reachable = reachable,
     signedIn = signedIn,

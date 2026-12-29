@@ -14,25 +14,16 @@ class InviteRegisterBodyTest {
     }
 
     @Test
-    fun firstAdminOmitsInviteCode() {
+    fun registerBodyHasNameEmailPasswordAndOmitsInviteCode() {
         val body = EmailPasswordBody(
-            email = "admin@home.local",
+            email = "user@home.local",
             password = "secret1",
             displayName = "Ярослав",
-            inviteCode = null,
         )
         val encoded = json.encodeToString(body)
         assertFalse(encoded.contains("invite_code"))
-    }
-
-    @Test
-    fun extraUserSendsInviteCode() {
-        val body = EmailPasswordBody(
-            email = "member@home.local",
-            password = "secret1",
-            inviteCode = "J5N9XDUY",
-        )
-        val encoded = json.encodeToString(body)
-        assertTrue(encoded.contains("\"invite_code\":\"J5N9XDUY\""))
+        assertTrue(encoded.contains("\"email\":\"user@home.local\""))
+        assertTrue(encoded.contains("\"display_name\":\"Ярослав\""))
+        assertTrue(encoded.contains("\"password\":\"secret1\""))
     }
 }

@@ -8,7 +8,7 @@ Open `ios/OpenLife.xcodeproj` in Xcode 16+ (iOS 17). Bundle id `com.ukropsoft.Op
 
 - **Duet-style drawer.** Top-left menu opens the sidebar. Default chat is **Усе**. Extra workspaces are channels grouped in folders; a channel can be edited or deleted (Усе cannot).
 - **Chat composer.** Every channel, including **Усе**, has the same message field. There is no + on Усе — type in the composer.
-- **First install.** With no session, the app opens **Підключення**: server address, **Реєстрація** (email, password, display name) and **Вхід**. First register needs no invite; later users enter **Код запрошення** (`invite_code` on `POST /v1/auth/register`).
+- **First install.** With no session, the app opens **Підключення**: server address, **Реєстрація** (name, email, password) and **Вхід** (email, password). Register is open; there is no invite code.
 - **Pairing.** Log in, or complete a pairing code on `/v1/auth/pair/complete`. JWT and `device_id` live in Keychain.
 - **Sync.** One engine for LAN (`http://openlife.local:8787`) and Tailscale MagicDNS. Push the mutation queue, then pull. Unreachable host → queue stays, UI stays usable.
 - **LLM picker** (TacticMap contract, not TacticMap hosted SaaS): **on-device** (default) / **LAN sidecar** / **own provider**. Explicit choice, no autofailover. MCP is not a picker item. Own-provider keys stay in Keychain and are not synced.

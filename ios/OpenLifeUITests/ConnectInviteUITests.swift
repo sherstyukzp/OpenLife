@@ -14,9 +14,15 @@ final class ConnectInviteUITests: XCTestCase {
         XCTAssertTrue(app.textFields["Імʼя"].exists || app.textFields["displayName"].exists)
         XCTAssertTrue(app.textFields["Email"].exists || app.textFields["email"].exists)
         XCTAssertTrue(app.secureTextFields["Пароль"].exists || app.secureTextFields["password"].exists)
-        XCTAssertTrue(app.buttons["Зареєструватися"].exists || app.buttons["Приєднатися"].exists)
+        XCTAssertTrue(app.buttons["Зареєструватися"].exists)
+        XCTAssertFalse(app.textFields["inviteCode"].exists)
+        XCTAssertFalse(app.textFields["Код запрошення"].exists)
+        XCTAssertFalse(app.staticTexts["Реєстрація за запрошенням"].exists)
+        XCTAssertFalse(app.staticTexts["Код запрошення"].exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "адміністратора")).firstMatch.exists)
         XCTAssertFalse(app.staticTexts["Дім"].exists)
         XCTAssertFalse(app.buttons["Створити дім"].exists)
+        XCTAssertFalse(app.buttons["Приєднатися"].exists)
 
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "ios-first-install-connect"
@@ -24,14 +30,15 @@ final class ConnectInviteUITests: XCTestCase {
         self.add(screenshot)
     }
 
-    func testRegisterShowsInviteCodeWhenHostUnknown() throws {
+    func testRegisterHasNoInviteCodeField() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing-connect"]
         app.launch()
 
         XCTAssertTrue(app.navigationBars["Підключення"].waitForExistence(timeout: 6))
-        XCTAssertTrue(app.textFields["inviteCode"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.buttons["Зареєструватися"].exists || app.buttons["Приєднатися"].exists)
+        XCTAssertFalse(app.textFields["inviteCode"].exists)
+        XCTAssertFalse(app.textFields["Код запрошення"].exists)
+        XCTAssertTrue(app.buttons["Зареєструватися"].exists)
     }
 
     func testLoginTabShowsEmailAndPassword() throws {
@@ -46,5 +53,8 @@ final class ConnectInviteUITests: XCTestCase {
         XCTAssertTrue(app.textFields["Email"].waitForExistence(timeout: 2) || app.textFields["email"].exists)
         XCTAssertTrue(app.secureTextFields["Пароль"].exists || app.secureTextFields["password"].exists)
         XCTAssertTrue(app.buttons["Увійти"].exists)
+        XCTAssertFalse(app.textFields["inviteCode"].exists)
+        XCTAssertFalse(app.textFields["Імʼя"].exists)
+        XCTAssertFalse(app.textFields["displayName"].exists)
     }
 }

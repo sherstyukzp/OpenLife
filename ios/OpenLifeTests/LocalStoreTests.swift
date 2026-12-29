@@ -175,29 +175,17 @@ final class LLMPickerTests: XCTestCase {
 }
 
 final class RegisterRequestTests: XCTestCase {
-    func testOmitsEmptyInviteCode() throws {
+    func testRegisterBodyHasNameEmailPasswordAndOmitsInviteCode() throws {
         let body = RegisterRequest(
-            email: "admin@home.local",
+            email: "user@home.local",
             password: "secret1",
-            displayName: "Ярослав",
-            inviteCode: nil
+            displayName: "Ярослав"
         )
         let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(body)) as! [String: Any]
         XCTAssertNil(json["invite_code"])
-        XCTAssertEqual(json["email"] as? String, "admin@home.local")
+        XCTAssertEqual(json["email"] as? String, "user@home.local")
         XCTAssertEqual(json["display_name"] as? String, "Ярослав")
-    }
-
-    func testIncludesInviteCode() throws {
-        let body = RegisterRequest(
-            email: "member@home.local",
-            password: "secret1",
-            displayName: nil,
-            inviteCode: "J5N9XDUY"
-        )
-        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(body)) as! [String: Any]
-        XCTAssertEqual(json["invite_code"] as? String, "J5N9XDUY")
-        XCTAssertNil(json["display_name"])
+        XCTAssertEqual(json["password"] as? String, "secret1")
     }
 }
 
