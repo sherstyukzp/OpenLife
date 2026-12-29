@@ -7,6 +7,7 @@ import Observation
 final class LocalStore {
     let db: SQLiteDatabase
     private(set) var tasks: [LocalTask] = []
+    private(set) var lifeEntities: [LocalLifeEntity] = []
     var folders: [LocalFolder] = []
     var channels: [LocalChannel] = []
     var channelMessages: [LocalMessage] = []
@@ -84,6 +85,7 @@ final class LocalStore {
         }
         try reloadWorkspace()
         try reloadChannelMessages()
+        try reloadLifeEntities()
     }
 
     /// Writes locally and enqueues a mutation. Does not wait for the network.
@@ -230,6 +232,11 @@ final class LocalStore {
                 } else if entityType == "channel_message" {
                     try db.run(
                         "UPDATE channel_messages SET version = ?, base_version = ? WHERE client_id = ?",
+                        binds: [.int(serverVersion), .int(serverVersion), .text(clientId)]
+                    )
+                } else {
+                    try db.run(
+                        "UPDATE life_entities SET version = ?, base_version = ? WHERE client_id = ?",
                         binds: [.int(serverVersion), .int(serverVersion), .text(clientId)]
                     )
                 }
@@ -458,6 +465,19 @@ final class LocalStore {
             );
             CREATE INDEX IF NOT EXISTS channel_messages_channel
                 ON channel_messages (channel_client_id, created_at);
+            CREATE TABLE IF NOT EXISTS life_entities (
+                client_id TEXT PRIMARY KEY NOT NULL,
+                entity_type TEXT NOT NULL,
+                name TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                is_archived INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                version INTEGER NOT NULL DEFAULT 1,
+                base_version INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS life_entities_type
+                ON life_entities (entity_type, is_archived);
             """
         )
     }

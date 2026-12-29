@@ -173,9 +173,9 @@ final class LocalStoreTests: XCTestCase {
         let store = try LocalStore.inMemory()
         let inbox = store.inbox!.clientId
         _ = try store.appendMessage(channelClientId: inbox, role: .user, content: "Купити молоко")
-        let result = ChatIntent.stub(userText: "Купити молоко", tasks: [])
-        if case .createTask(let title) = result.actions.first {
-            _ = try store.createTask(title: title)
+        let result = ChatIntent.stub(userText: "Купити молоко", catalog: .empty)
+        if let action = result.actions.first, action.entity == .task, action.verb == .create {
+            try store.apply(action)
         } else {
             XCTFail("expected create_task")
         }
@@ -230,6 +230,66 @@ final class LLMPickerTests: XCTestCase {
 
     func testMcpIsNotAnInferenceMode() {
         XCTAssertEqual(InferenceMode.allCases.map(\.rawValue), ["onDevice", "lanSidecar", "ownProvider"])
+    }
+}
+
+@MainActor
+final class ChatIntentTests: XCTestCase {
+    func testGoalAndTaskPhrases() {
+        XCTAssertEqual(ChatIntent.parse("ціль: chat-goal-1")?.entity, .goal)
+        XCTAssertEqual(ChatIntent.parse("ціль: chat-goal-1")?.verb, .create)
+        XCTAssertEqual(ChatIntent.parse("ціль: chat-goal-1")?.name, "chat-goal-1")
+        XCTAssertEqual(ChatIntent.parse("задача: chat-task-1")?.entity, .task)
+        XCTAssertEqual(ChatIntent.parse("задача: chat-task-1")?.name, "chat-task-1")
+        XCTAssertEqual(ChatIntent.parse("цілі")?.verb, .list)
+        XCTAssertEqual(ChatIntent.parse("цілі")?.entity, .goal)
+        XCTAssertEqual(ChatIntent.parse("створи проєкт Home")?.entity, .project)
+        XCTAssertEqual(ChatIntent.parse("звичка: Біг")?.entity, .habit)
+        XCTAssertEqual(ChatIntent.parse("нотатка: Ідея")?.entity, .note)
+        XCTAssertEqual(ChatIntent.parse("книга: Особиста")?.entity, .book)
+        XCTAssertEqual(ChatIntent.parse("рахунок: Картка")?.entity, .account)
+        XCTAssertEqual(ChatIntent.parse("категорія: Їжа")?.entity, .category)
+        XCTAssertEqual(ChatIntent.parse("бюджет: Грудень")?.entity, .budget)
+        XCTAssertEqual(ChatIntent.parse("витрата 100 кава")?.entity, .transaction)
+        XCTAssertEqual(ChatIntent.parse("видали ціль chat-goal-1")?.verb, .delete)
+        XCTAssertEqual(ChatIntent.parse("онови ціль chat-goal-1 на chat-goal-2")?.verb, .update)
+    }
+
+    func testTwoLinesCreateGoalAndTask() {
+        let actions = ChatIntent.parseAll("ціль: chat-goal-1\nзадача: chat-task-1")
+        XCTAssertEqual(actions.count, 2)
+        XCTAssertEqual(actions[0].entity, .goal)
+        XCTAssertEqual(actions[0].name, "chat-goal-1")
+        XCTAssertEqual(actions[1].entity, .task)
+        XCTAssertEqual(actions[1].name, "chat-task-1")
+    }
+
+    func testChatCreatesGoalAndTaskPendingMutations() throws {
+        let store = try LocalStore.inMemory()
+        let inbox = store.inbox!.clientId
+        _ = try store.appendMessage(channelClientId: inbox, role: .user, content: "ціль: chat-goal-1")
+        let first = ChatIntent.stub(userText: "ціль: chat-goal-1", catalog: store.chatCatalog())
+        for action in first.actions { try store.apply(action) }
+        _ = try store.appendMessage(channelClientId: inbox, role: .user, content: "задача: chat-task-1")
+        let second = ChatIntent.stub(userText: "задача: chat-task-1", catalog: store.chatCatalog())
+        for action in second.actions { try store.apply(action) }
+        XCTAssertEqual(store.lifeEntities.first { $0.entity == .goal }?.name, "chat-goal-1")
+        XCTAssertEqual(store.tasks.first?.title, "chat-task-1")
+        let types = try store.pendingMutations().map(\.entityType)
+        XCTAssertTrue(types.contains("goal"))
+        XCTAssertTrue(types.contains("task"))
+    }
+
+    func testProviderJsonCreatesGoal() {
+        let raw = """
+        ```openlife
+        {"reply":"Ок","actions":[{"op":"create_goal","name":"chat-goal-1"}]}
+        ```
+        """
+        let result = ChatIntent.mergeProviderReply(raw, userText: "ціль", catalog: .empty)
+        XCTAssertEqual(result.actions.first?.entity, .goal)
+        XCTAssertEqual(result.actions.first?.name, "chat-goal-1")
+        XCTAssertFalse(result.usedStub)
     }
 }
 

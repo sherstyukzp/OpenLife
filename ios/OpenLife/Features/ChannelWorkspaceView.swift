@@ -145,18 +145,16 @@ struct ChannelWorkspaceView: View {
             _ = try store.appendMessage(channelClientId: channel.clientId, role: .user, content: text)
             reload()
             let history = messages
-            let tasks = store.tasks.map {
-                ChatTaskRef(clientId: $0.clientId, title: $0.title, completed: $0.completedAt != nil)
-            }
+            let catalog = store.chatCatalog()
             let result = await engine.complete(
                 userText: text,
                 history: history,
-                tasks: tasks,
+                catalog: catalog,
                 llm: llm.snapshot(),
                 host: sync.lastHost,
-                token: session.accessToken
+                token: session.accessToken,
+                apply: { action in try store.apply(action) }
             )
-            try apply(result.actions, tasks: tasks)
             _ = try store.appendMessage(
                 channelClientId: channel.clientId,
                 role: .assistant,
@@ -170,22 +168,4 @@ struct ChannelWorkspaceView: View {
         sending = false
     }
 
-    private func apply(_ actions: [ChatAction], tasks: [ChatTaskRef]) throws {
-        for action in actions {
-            switch action {
-            case .createTask(let title):
-                _ = try store.createTask(title: title)
-            case .completeTask(let query):
-                if let match = ChatIntent.matchTask(query, in: tasks, preferOpen: true) {
-                    try store.completeTask(clientId: match.clientId)
-                }
-            case .deleteTask(let query):
-                if let match = ChatIntent.matchTask(query, in: tasks, preferOpen: false) {
-                    try store.deleteTask(clientId: match.clientId)
-                }
-            case .listTasks:
-                break
-            }
-        }
-    }
 }

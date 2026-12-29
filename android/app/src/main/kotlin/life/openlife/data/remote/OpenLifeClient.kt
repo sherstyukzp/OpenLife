@@ -182,6 +182,26 @@ class OpenLifeClient(
     suspend fun listModels(base: String, token: String): ModelCatalog =
         get(base, "/v1/models", token)
 
+    suspend fun getText(base: String, path: String, token: String?): String =
+        withContext(Dispatchers.IO) {
+            val req = Request.Builder()
+                .url(join(base, path))
+                .get()
+                .apply { if (!token.isNullOrBlank()) header("Authorization", "Bearer $token") }
+                .build()
+            executeText(req)
+        }
+
+    suspend fun postText(base: String, path: String, token: String?, jsonBody: String): String =
+        withContext(Dispatchers.IO) {
+            val req = Request.Builder()
+                .url(join(base, path))
+                .post(jsonBody.toRequestBody(JSON))
+                .apply { if (!token.isNullOrBlank()) header("Authorization", "Bearer $token") }
+                .build()
+            executeText(req)
+        }
+
     suspend fun pull(
         base: String,
         token: String,
@@ -243,16 +263,21 @@ class OpenLifeClient(
     }
 
     private inline fun <reified T> execute(req: Request): T {
+        val text = executeText(req)
+        if (T::class == Unit::class) {
+            @Suppress("UNCHECKED_CAST")
+            return Unit as T
+        }
+        return json.decodeFromString(text)
+    }
+
+    private fun executeText(req: Request): String {
         http.newCall(req).execute().use { resp ->
             val text = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) {
                 throw ApiException(resp.code, text.ifBlank { resp.message })
             }
-            if (T::class == Unit::class) {
-                @Suppress("UNCHECKED_CAST")
-                return Unit as T
-            }
-            return json.decodeFromString(text)
+            return text
         }
     }
 

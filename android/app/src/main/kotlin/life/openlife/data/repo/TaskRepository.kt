@@ -137,6 +137,30 @@ class TaskRepository(
         )
     }
 
+    suspend fun updateTitle(clientId: String, title: String) {
+        val current = taskDao.get(clientId) ?: return
+        val now = Instant.now().toString()
+        val updated = current.copy(
+            title = title,
+            version = current.version + 1,
+            updatedAt = now,
+        )
+        taskDao.upsert(updated)
+        mutationDao.upsert(
+            PendingMutationEntity(
+                mutationId = UUID.randomUUID().toString(),
+                entityType = "task",
+                clientId = clientId,
+                payloadJson = taskPayload(updated).toString(),
+                version = updated.version,
+                baseVersion = current.baseVersion,
+                isArchived = false,
+                createdAt = now,
+                status = "pending",
+            ),
+        )
+    }
+
     suspend fun setCompleted(clientId: String, completed: Boolean) {
         val current = taskDao.get(clientId) ?: return
         val now = Instant.now().toString()

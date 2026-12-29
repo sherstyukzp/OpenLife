@@ -10,7 +10,7 @@ import life.openlife.data.local.MutationDao
 import life.openlife.data.local.PendingMutationEntity
 import life.openlife.data.local.TaskDao
 import life.openlife.data.local.TaskEntity
-import life.openlife.data.chat.ChatAction
+import life.openlife.data.chat.ChatEntityKind
 import life.openlife.data.chat.ChatIntent
 import life.openlife.data.repo.TaskRepository
 import org.junit.Assert.assertEquals
@@ -39,8 +39,9 @@ class TaskRepositoryOfflineTest {
         val tasks = FakeTaskDao()
         val mutations = FakeMutationDao()
         val repo = TaskRepository(tasks, mutations, Json { encodeDefaults = true })
-        val action = ChatIntent.parse("Купити молоко") as ChatAction.CreateTask
-        repo.createTask(action.title)
+        val action = ChatIntent.parse("Купити молоко")!!
+        assertEquals(ChatEntityKind.Task, action.entity)
+        repo.createTask(action.name)
         val listed = repo.listActive()
         assertEquals("Купити молоко", listed.single().title)
         assertTrue(listed.single().pending)

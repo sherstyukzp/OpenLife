@@ -90,6 +90,9 @@ final class SyncEngine {
                     try store.applyPulledTask(syncRecord)
                 case "channel_message":
                     try store.applyPulledChannelMessage(syncRecord)
+                case "goal", "project", "habit", "note", "budget_book", "account",
+                     "category", "transaction", "budget":
+                    try store.applyPulledLifeEntity(syncRecord)
                 default:
                     break
                 }

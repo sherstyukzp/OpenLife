@@ -5,22 +5,26 @@ struct ChatEngine: Sendable {
     var provider = ProviderChatClient()
     var api = APIClient()
 
+    @MainActor
     func complete(
         userText: String,
         history: [LocalMessage],
-        tasks: [ChatTaskRef],
+        catalog: ChatCatalog,
         llm: LLMRuntimeSnapshot,
         host: String?,
-        token: String?
+        token: String?,
+        apply: ((ChatAction) throws -> Void)? = nil
     ) async -> ChatTurnResult {
-        let stub = ChatIntent.stub(userText: userText, tasks: tasks)
+        let stub = ChatIntent.stub(userText: userText, catalog: catalog)
+        let result: ChatTurnResult
         switch llm.mode {
         case .onDevice:
-            return stub
+            result = stub
         case .lanSidecar, .ownProvider:
             let key = await resolveKey(llm: llm, host: host, token: token)
             guard let key, !key.apiKey.isEmpty else {
-                return stub
+                result = stub
+                break
             }
             do {
                 var messages: [(role: String, content: String)] = [
@@ -41,11 +45,17 @@ struct ChatEngine: Sendable {
                     model: key.model,
                     messages: messages
                 )
-                return ChatIntent.mergeProviderReply(raw, userText: userText, tasks: tasks)
+                result = ChatIntent.mergeProviderReply(raw, userText: userText, catalog: catalog)
             } catch {
-                return stub
+                result = stub
             }
         }
+        if let apply {
+            for action in result.actions {
+                try? apply(action)
+            }
+        }
+        return result
     }
 
     private func resolveKey(

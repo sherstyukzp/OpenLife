@@ -1,5 +1,19 @@
 import Foundation
 
+struct LocalLifeEntity: Identifiable, Equatable, Sendable {
+    var id: String { clientId }
+    var clientId: String
+    var entity: ChatEntityKind
+    var name: String
+    var payloadJSON: String
+    var isArchived: Bool
+    var createdAt: String
+    var updatedAt: String
+    var version: Int64
+    var baseVersion: Int64
+    var syncStatus: MutationSyncStatus
+}
+
 struct LocalTask: Identifiable, Equatable, Sendable {
     var id: String { clientId }
     var clientId: String
