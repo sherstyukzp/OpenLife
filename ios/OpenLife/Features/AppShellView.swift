@@ -112,9 +112,10 @@ struct AppShellView: View {
     @ViewBuilder
     private var workspace: some View {
         if let channel = activeChannel {
-            ChannelWorkspaceView(channel: channel, onOpenDrawer: { drawerOpen = true })
+            ChannelWorkspaceView(store: store, channel: channel, onOpenDrawer: { drawerOpen = true })
         } else {
             ChannelWorkspaceView(
+                store: store,
                 channel: fallbackInbox,
                 onOpenDrawer: { drawerOpen = true }
             )

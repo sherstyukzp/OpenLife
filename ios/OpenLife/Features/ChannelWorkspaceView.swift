@@ -1,10 +1,14 @@
 import SwiftUI
 
 struct ChannelWorkspaceView: View {
+    @Bindable var store: LocalStore
     var channel: LocalChannel
     var onOpenDrawer: () -> Void
     @State private var draft = ""
-    @State private var messages: [String] = []
+
+    private var messages: [LocalChannelMessage] {
+        store.messages(in: channel.clientId)
+    }
 
     var body: some View {
         NavigationStack {
@@ -26,17 +30,8 @@ struct ChannelWorkspaceView: View {
                             )
                             .foregroundStyle(.primary)
                         } else {
-                            ForEach(Array(messages.enumerated()), id: \.offset) { _, text in
-                                HStack {
-                                    Spacer(minLength: 48)
-                                    Text(text)
-                                        .padding(12)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                                .fill(Color.white.opacity(0.12))
-                                        )
-                                }
-                                .padding(.horizontal)
+                            ForEach(messages) { message in
+                                transcriptRow(message)
                             }
                         }
                     }
@@ -56,13 +51,44 @@ struct ChannelWorkspaceView: View {
             .accessibilityIdentifier(channel.isInbox ? "inboxChat" : "channelChat")
         }
         .preferredColorScheme(.dark)
+        .id(channel.clientId)
     }
 
     private var emptyDescription: String {
         if channel.isInbox {
-            return "Це ваш основний чат. Напишіть повідомлення — воно лишається на пристрої."
+            return "Це ваш основний чат. Повідомлення лишаються в «Усе»."
         }
-        return "Це канал. Напишіть перше повідомлення — воно лишається на пристрої."
+        return "Це канал. Повідомлення лишаються лише тут."
+    }
+
+    private func transcriptRow(_ message: LocalChannelMessage) -> some View {
+        let bubble = Text(message.body)
+            .padding(12)
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(bubbleFill(message.role))
+            )
+            .accessibilityIdentifier("channelMessage-\(message.body)")
+        return HStack {
+            switch message.role {
+            case .assistant:
+                bubble
+                Spacer(minLength: 48)
+            case .user:
+                Spacer(minLength: 48)
+                bubble
+            }
+        }
+        .padding(.horizontal)
+    }
+
+    private func bubbleFill(_ role: ChatRole) -> Color {
+        switch role {
+        case .user:
+            return Color.white.opacity(0.12)
+        case .assistant:
+            return Color.white.opacity(0.06)
+        }
     }
 
     private var composer: some View {
@@ -102,7 +128,11 @@ struct ChannelWorkspaceView: View {
     private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        messages.append(text)
-        draft = ""
+        do {
+            try store.createMessage(channelClientId: channel.clientId, body: text)
+            draft = ""
+        } catch {
+            draft = text
+        }
     }
 }

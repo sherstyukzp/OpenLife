@@ -177,8 +177,15 @@ extension LocalStore {
         if existing.isInbox {
             throw StoreError.cannotDeleteInbox
         }
-        try db.run("DELETE FROM channels WHERE client_id = ?", binds: [.text(clientId)])
+        try db.transaction {
+            try db.run(
+                "DELETE FROM channel_messages WHERE channel_client_id = ?",
+                binds: [.text(clientId)]
+            )
+            try db.run("DELETE FROM channels WHERE client_id = ?", binds: [.text(clientId)])
+        }
         try reloadWorkspace()
+        try reloadChannelMessages()
     }
 
     /// Demo tree for UI tests / screenshots: Усе + a folder of channels.

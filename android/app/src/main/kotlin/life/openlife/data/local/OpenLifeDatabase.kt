@@ -158,6 +158,38 @@ interface ChannelDao {
     suspend fun delete(id: String)
 }
 
+@Entity(tableName = "channel_messages")
+data class ChannelMessageEntity(
+    @PrimaryKey val clientId: String,
+    val channelClientId: String,
+    val role: String,
+    val body: String,
+    val version: Long,
+    val baseVersion: Long,
+    val createdAt: String,
+    val updatedAt: String,
+)
+
+@Dao
+interface ChannelMessageDao {
+    @Query(
+        "SELECT * FROM channel_messages WHERE channelClientId = :channelId ORDER BY createdAt",
+    )
+    fun observeInChannel(channelId: String): Flow<List<ChannelMessageEntity>>
+
+    @Query("SELECT * FROM channel_messages WHERE clientId = :clientId")
+    suspend fun get(clientId: String): ChannelMessageEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(message: ChannelMessageEntity)
+
+    @Query("DELETE FROM channel_messages WHERE clientId = :clientId")
+    suspend fun delete(clientId: String)
+
+    @Query("DELETE FROM channel_messages WHERE channelClientId = :channelId")
+    suspend fun deleteForChannel(channelId: String)
+}
+
 @Database(
     entities = [
         TaskEntity::class,
@@ -165,8 +197,9 @@ interface ChannelDao {
         SyncCursorEntity::class,
         ChannelFolderEntity::class,
         ChannelEntity::class,
+        ChannelMessageEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class OpenLifeDatabase : RoomDatabase() {
@@ -175,4 +208,5 @@ abstract class OpenLifeDatabase : RoomDatabase() {
     abstract fun cursorDao(): CursorDao
     abstract fun channelFolderDao(): ChannelFolderDao
     abstract fun channelDao(): ChannelDao
+    abstract fun channelMessageDao(): ChannelMessageDao
 }

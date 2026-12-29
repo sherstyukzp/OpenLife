@@ -9,6 +9,7 @@ final class LocalStore {
     private(set) var tasks: [LocalTask] = []
     var folders: [LocalFolder] = []
     var channels: [LocalChannel] = []
+    var channelMessages: [LocalChannelMessage] = []
 
     init(path: String? = nil) throws {
         let file = path ?? Self.defaultPath()
@@ -82,6 +83,7 @@ final class LocalStore {
             )
         }
         try reloadWorkspace()
+        try reloadChannelMessages()
     }
 
     /// Writes locally and enqueues a mutation. Does not wait for the network.
@@ -217,11 +219,20 @@ final class LocalStore {
                 "DELETE FROM pending_mutations WHERE mutation_id = ?",
                 binds: [.text(mutationId)]
             )
-            if let serverVersion, let row = rows.first, row.required("entity_type") == "task" {
-                try db.run(
-                    "UPDATE tasks SET version = ?, base_version = ? WHERE client_id = ?",
-                    binds: [.int(serverVersion), .int(serverVersion), .text(row.required("client_id"))]
-                )
+            if let serverVersion, let row = rows.first {
+                let entityType = row.required("entity_type")
+                let clientId = row.required("client_id")
+                if entityType == "task" {
+                    try db.run(
+                        "UPDATE tasks SET version = ?, base_version = ? WHERE client_id = ?",
+                        binds: [.int(serverVersion), .int(serverVersion), .text(clientId)]
+                    )
+                } else if entityType == "channel_message" {
+                    try db.run(
+                        "UPDATE channel_messages SET version = ?, base_version = ? WHERE client_id = ?",
+                        binds: [.int(serverVersion), .int(serverVersion), .text(clientId)]
+                    )
+                }
             }
         } else {
             try db.run(
@@ -319,14 +330,14 @@ final class LocalStore {
         try pendingMutations().count
     }
 
-    private func pendingClientIds() throws -> Set<String> {
+    func pendingClientIds() throws -> Set<String> {
         let rows = try db.query(
             "SELECT DISTINCT client_id FROM pending_mutations WHERE status = 'pending'"
         )
         return Set(rows.map { $0.required("client_id") })
     }
 
-    private func conflictedClientIds() throws -> Set<String> {
+    func conflictedClientIds() throws -> Set<String> {
         let rows = try db.query(
             "SELECT DISTINCT client_id FROM pending_mutations WHERE status = 'conflicted'"
         )
@@ -338,6 +349,24 @@ final class LocalStore {
         clientId: String,
         op: String,
         payload: TaskPayload,
+        baseVersion: Int64,
+        version: Int64
+    ) throws {
+        try enqueueLocked(
+            entityType: entityType,
+            clientId: clientId,
+            op: op,
+            payloadJSON: try payload.json(),
+            baseVersion: baseVersion,
+            version: version
+        )
+    }
+
+    func enqueueLocked(
+        entityType: String,
+        clientId: String,
+        op: String,
+        payloadJSON: String,
         baseVersion: Int64,
         version: Int64
     ) throws {
@@ -353,7 +382,7 @@ final class LocalStore {
                 .text(clientId),
                 .text(UUID().uuidString.lowercased()),
                 .text(op),
-                .text(try payload.json()),
+                .text(payloadJSON),
                 .int(baseVersion),
                 .int(version),
                 .text(TimeStamp.now()),
@@ -417,23 +446,38 @@ final class LocalStore {
                 is_inbox INTEGER NOT NULL DEFAULT 0,
                 sort_order INTEGER NOT NULL DEFAULT 0
             );
+            CREATE TABLE IF NOT EXISTS channel_messages (
+                client_id TEXT PRIMARY KEY NOT NULL,
+                channel_client_id TEXT NOT NULL,
+                role TEXT NOT NULL DEFAULT 'user',
+                body TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                version INTEGER NOT NULL DEFAULT 1,
+                base_version INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS channel_messages_channel
+                ON channel_messages (channel_client_id, created_at);
             """
         )
     }
 }
 
 enum StoreError: Error, LocalizedError, Equatable {
-    case emptyTitle
-    case emptyChannelName
-    case emptyFolderName
-    case cannotEditInbox
-    case cannotDeleteInbox
-    case channelMissing
+        case emptyTitle
+        case emptyChannelName
+        case emptyFolderName
+        case emptyMessage
+        case cannotEditInbox
+        case cannotDeleteInbox
+        case channelMissing
 
     var errorDescription: String? {
         switch self {
         case .emptyTitle:
             return "Назва задачі порожня"
+        case .emptyMessage:
+            return "Повідомлення порожнє"
         case .emptyChannelName:
             return "Назва каналу порожня"
         case .emptyFolderName:

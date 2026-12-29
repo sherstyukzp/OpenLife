@@ -1,3 +1,4 @@
+pub mod channel_messages;
 pub mod crud;
 pub mod goals;
 pub mod habits;

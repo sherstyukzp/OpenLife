@@ -49,6 +49,7 @@ fn v1_router() -> Router<AppState> {
         .merge(routers::habits::router())
         .merge(routers::tasks::router())
         .merge(routers::notes::router())
+        .merge(routers::channel_messages::router())
         .merge(sync::router())
         .merge(finance::router())
         .merge(ai::router())

@@ -126,6 +126,49 @@ final class LocalStoreTests: XCTestCase {
         XCTAssertEqual(store.inbox?.name, "Усе")
     }
 
+    func testMessageStaysOnItsChannelOnly() throws {
+        let store = try LocalStore.inMemory()
+        try store.seedDemoWorkspace()
+        let channelA = store.channels.first { $0.name == "tacticmap-ua" }!
+        let channelB = store.channels.first { $0.name == "english" }!
+        let inboxId = store.inbox!.clientId
+
+        _ = try store.createMessage(channelClientId: channelA.clientId, body: "only-in-A")
+        _ = try store.createMessage(
+            channelClientId: channelA.clientId,
+            body: "reply-in-A",
+            role: .assistant
+        )
+
+        XCTAssertEqual(store.messages(in: channelA.clientId).map(\.body), ["only-in-A", "reply-in-A"])
+        XCTAssertEqual(store.messages(in: channelA.clientId).map(\.role), [.user, .assistant])
+        XCTAssertTrue(store.messages(in: channelB.clientId).isEmpty)
+        XCTAssertTrue(store.messages(in: inboxId).isEmpty)
+
+        _ = try store.createMessage(channelClientId: inboxId, body: "only-in-use")
+        XCTAssertEqual(store.messages(in: inboxId).map(\.body), ["only-in-use"])
+        XCTAssertEqual(store.messages(in: channelA.clientId).map(\.body), ["only-in-A", "reply-in-A"])
+
+        let pending = try store.pendingMutations().filter { $0.entityType == "channel_message" }
+        XCTAssertEqual(pending.count, 3)
+        let payload = try ChannelMessagePayload.decode(pending[0].payloadJSON)
+        XCTAssertEqual(payload.body, "only-in-A")
+        XCTAssertEqual(payload.channelClientId, channelA.clientId)
+        XCTAssertEqual(payload.role, "user")
+
+        try store.applyPulledChannelMessage(SyncRecord(
+            entityType: "channel_message",
+            clientId: "pulled-b",
+            updatedAt: TimeStamp.now(),
+            isArchived: false,
+            version: 2,
+            payloadJSON: try ChannelMessagePayload(body: "only-in-B", channelClientId: channelB.clientId).json()
+        ))
+        XCTAssertEqual(store.messages(in: channelB.clientId).map(\.body), ["only-in-B"])
+        XCTAssertEqual(store.messages(in: channelA.clientId).map(\.body), ["only-in-A", "reply-in-A"])
+        XCTAssertEqual(store.messages(in: inboxId).map(\.body), ["only-in-use"])
+    }
+
     func testAcceptedMutationClearsPendingBadge() throws {
         let store = try LocalStore.inMemory()
         _ = try store.createTask(title: "Inbox")

@@ -6,6 +6,7 @@ import life.openlife.data.local.OpenLifeDatabase
 import life.openlife.data.remote.OpenLifeClient
 import life.openlife.data.repo.ChannelRepository
 import life.openlife.data.repo.HostProbe
+import life.openlife.data.repo.MessageRepository
 import life.openlife.data.repo.NsdDiscovery
 import life.openlife.data.repo.SyncEngine
 import life.openlife.data.repo.TaskRepository
@@ -50,11 +51,17 @@ class AppContainer(context: Context) {
         channelDao = db.channelDao(),
     )
 
+    val messageRepository: MessageRepository = MessageRepository(
+        messageDao = db.channelMessageDao(),
+        mutationDao = db.mutationDao(),
+    )
+
     val syncEngine: SyncEngine = SyncEngine(
         session = session,
         client = client,
         hostProbe = hostProbe,
         taskRepository = taskRepository,
+        messageRepository = messageRepository,
         cursorDao = db.cursorDao(),
         json = json,
     )

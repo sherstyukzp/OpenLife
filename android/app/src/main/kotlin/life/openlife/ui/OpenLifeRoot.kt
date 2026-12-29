@@ -12,9 +12,9 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
-import life.openlife.data.repo.DEFAULT_CHANNEL_ID
 import life.openlife.di.AppContainer
 import life.openlife.ui.chat.ChannelChatScreen
+import life.openlife.ui.chat.ChannelChatViewModel
 import life.openlife.ui.connect.ConnectScreen
 import life.openlife.ui.connect.ConnectViewModel
 import life.openlife.ui.drawer.ChannelDrawerSheet
@@ -24,8 +24,6 @@ import life.openlife.ui.drawer.NewChannelDialog
 import life.openlife.ui.drawer.folderNameFor
 import life.openlife.ui.settings.SettingsScreen
 import life.openlife.ui.settings.SettingsViewModel
-import life.openlife.ui.tasks.TasksScreen
-import life.openlife.ui.tasks.TasksViewModel
 
 enum class Dest {
     Chat,
@@ -92,19 +90,16 @@ private fun SignedInApp(container: AppContainer) {
     ) {
         when (dest) {
             Dest.Chat -> {
-                val inbox = drawerUi.selectedChannelId == drawerUi.defaultChannel.id ||
-                    drawerUi.selectedChannelId == DEFAULT_CHANNEL_ID
-                if (inbox || selected == null) {
-                    val vm: TasksViewModel = viewModel(
-                        factory = TasksViewModel.factory(container),
-                    )
-                    TasksScreen(vm = vm, onOpenDrawer = openDrawer)
-                } else {
-                    ChannelChatScreen(
-                        channel = selected,
-                        onOpenDrawer = openDrawer,
-                    )
-                }
+                val channel = selected ?: drawerUi.defaultChannel
+                val vm: ChannelChatViewModel = viewModel(
+                    key = channel.id,
+                    factory = ChannelChatViewModel.factory(container, channel.id),
+                )
+                ChannelChatScreen(
+                    channel = channel,
+                    vm = vm,
+                    onOpenDrawer = openDrawer,
+                )
             }
             Dest.Settings -> {
                 val vm: SettingsViewModel = viewModel(

@@ -9,36 +9,55 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import life.openlife.data.repo.ChannelItem
+import life.openlife.data.repo.ChannelMessage
+import life.openlife.data.repo.ChatRole
 import life.openlife.ui.chrome.OpenLifeScaffold
 
 @Composable
 fun ChannelChatScreen(
     channel: ChannelItem,
+    vm: ChannelChatViewModel,
     onOpenDrawer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var draft by remember(channel.id) { mutableStateOf("") }
-    val messages = remember(channel.id) { mutableStateListOf<String>() }
+    val state by vm.ui.collectAsStateWithLifecycle()
+    ChannelChatScreen(
+        channel = channel,
+        messages = state.messages,
+        draft = state.draft,
+        onDraftChange = vm::setDraft,
+        onSend = vm::send,
+        onOpenDrawer = onOpenDrawer,
+        modifier = modifier,
+    )
+}
 
+@Composable
+fun ChannelChatScreen(
+    channel: ChannelItem,
+    messages: List<ChannelMessage>,
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    onSend: () -> Unit,
+    onOpenDrawer: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     OpenLifeScaffold(
         title = channel.name,
         onOpenDrawer = onOpenDrawer,
-        modifier = modifier,
+        modifier = modifier.testTag(if (channel.isDefault) "use_chat" else "channel_chat"),
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -55,7 +74,7 @@ fun ChannelChatScreen(
             }
             if (messages.isEmpty()) {
                 Text(
-                    text = "Це канал. Напишіть перше повідомлення — воно лишається на пристрої.",
+                    text = emptyCopy(channel.isDefault),
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier
                         .weight(1f)
@@ -71,33 +90,53 @@ fun ChannelChatScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    itemsIndexed(messages) { index, text ->
-                        Row(Modifier.fillMaxWidth()) {
-                            Spacer(Modifier.weight(1f))
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.testTag("channel_message_$index"),
-                            ) {
-                                Text(
-                                    text = text,
-                                    modifier = Modifier.padding(12.dp),
-                                )
-                            }
-                        }
+                    items(messages, key = { it.clientId }) { message ->
+                        TranscriptRow(message)
                     }
                 }
             }
             MessageComposer(
                 value = draft,
-                onValueChange = { draft = it },
-                onSend = {
-                    val text = draft.trim()
-                    if (text.isEmpty()) return@MessageComposer
-                    messages.add(text)
-                    draft = ""
-                },
+                onValueChange = onDraftChange,
+                onSend = onSend,
             )
         }
+    }
+}
+
+@Composable
+private fun TranscriptRow(message: ChannelMessage) {
+    val bubble = Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = when (message.role) {
+            ChatRole.User -> MaterialTheme.colorScheme.primaryContainer
+            ChatRole.Assistant -> MaterialTheme.colorScheme.surfaceVariant
+        },
+        modifier = Modifier.testTag("channel_message_${message.body}"),
+    ) {
+        Text(
+            text = message.body,
+            modifier = Modifier.padding(12.dp),
+        )
+    }
+    Row(Modifier.fillMaxWidth()) {
+        when (message.role) {
+            ChatRole.Assistant -> {
+                bubble
+                Spacer(Modifier.weight(1f))
+            }
+            ChatRole.User -> {
+                Spacer(Modifier.weight(1f))
+                bubble
+            }
+        }
+    }
+}
+
+private fun emptyCopy(inbox: Boolean): String {
+    return if (inbox) {
+        "Це ваш основний чат. Повідомлення лишаються в «Усе»."
+    } else {
+        "Це канал. Повідомлення лишаються лише тут."
     }
 }

@@ -353,6 +353,138 @@ async fn second_user_registers_without_invite_and_shares_endpoints() {
 }
 
 #[tokio::test]
+async fn channel_message_stays_on_its_channel_through_sync() {
+    let app = app().await;
+    let (status, tokens) = post(
+        &app,
+        "/v1/auth/register",
+        None,
+        json!({"email":"chat@home.local","password":"secret1"}),
+    )
+    .await;
+    assert_eq!(status, 200, "{tokens:?}");
+    let access = tokens["access_token"].as_str().unwrap();
+
+    let (status, created) = post(
+        &app,
+        "/v1/channel-messages",
+        Some(access),
+        json!({
+            "body": "only-in-A",
+            "channel_client_id": "channel-a"
+        }),
+    )
+    .await;
+    assert_eq!(status, 200, "{created:?}");
+    assert_eq!(created["body"], "only-in-A");
+    assert_eq!(created["channel_client_id"], "channel-a");
+    assert_eq!(created["role"], "user");
+    let message_id = created["id"].as_str().unwrap();
+
+    let (status, assistant) = post(
+        &app,
+        "/v1/channel-messages",
+        Some(access),
+        json!({
+            "body": "reply-in-A",
+            "channel_client_id": "channel-a",
+            "role": "assistant"
+        }),
+    )
+    .await;
+    assert_eq!(status, 200, "{assistant:?}");
+    assert_eq!(assistant["role"], "assistant");
+    assert_eq!(assistant["channel_client_id"], "channel-a");
+
+    let (status, in_a) = get_auth(
+        &app,
+        "/v1/channel-messages?channel_client_id=channel-a",
+        access,
+    )
+    .await;
+    assert_eq!(status, 200, "{in_a:?}");
+    assert_eq!(in_a.as_array().unwrap().len(), 2);
+    assert_eq!(in_a[0]["body"], "only-in-A");
+    assert_eq!(in_a[1]["body"], "reply-in-A");
+    assert_eq!(in_a[1]["role"], "assistant");
+
+    let (status, in_b) = get_auth(
+        &app,
+        "/v1/channel-messages?channel_client_id=channel-b",
+        access,
+    )
+    .await;
+    assert_eq!(status, 200, "{in_b:?}");
+    assert!(in_b.as_array().unwrap().is_empty());
+
+    let (status, in_inbox) = get_auth(
+        &app,
+        "/v1/channel-messages?channel_client_id=use-inbox",
+        access,
+    )
+    .await;
+    assert_eq!(status, 200, "{in_inbox:?}");
+    assert!(in_inbox.as_array().unwrap().is_empty());
+
+    let (status, pushed) = post(
+        &app,
+        "/v1/sync/push",
+        Some(access),
+        json!({
+            "device_id": "phone-1",
+            "mutation_id": "mut-channel-msg-1",
+            "records": [{
+                "entity_type": "channel_message",
+                "client_id": "pulled-msg-b",
+                "updated_at": "2026-12-29T00:00:00Z",
+                "is_archived": false,
+                "version": 1,
+                "base_version": 0,
+                "device_id": "phone-1",
+                "mutation_id": "mut-channel-msg-1-rec",
+                "payload": {
+                    "body": "only-in-B",
+                    "channel_client_id": "channel-b"
+                }
+            }]
+        }),
+    )
+    .await;
+    assert_eq!(status, 200, "{pushed:?}");
+    assert_eq!(pushed["results"][0]["status"], "accepted");
+
+    let (status, pulled) = get_auth(&app, "/v1/sync/pull?since_version=0", access).await;
+    assert_eq!(status, 200, "{pulled:?}");
+    let records = pulled["records"].as_array().unwrap();
+    let a = records.iter().find(|r| r["payload"]["body"] == "only-in-A");
+    let b = records.iter().find(|r| r["payload"]["body"] == "only-in-B");
+    assert_eq!(a.unwrap()["payload"]["channel_client_id"], "channel-a");
+    assert_eq!(a.unwrap()["client_id"], message_id);
+    assert_eq!(b.unwrap()["payload"]["channel_client_id"], "channel-b");
+    assert_eq!(b.unwrap()["entity_type"], "channel_message");
+
+    let (status, in_b_after) = get_auth(
+        &app,
+        "/v1/channel-messages?channel_client_id=channel-b",
+        access,
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(in_b_after.as_array().unwrap().len(), 1);
+    assert_eq!(in_b_after[0]["body"], "only-in-B");
+    let (status, in_a_after) = get_auth(
+        &app,
+        "/v1/channel-messages?channel_client_id=channel-a",
+        access,
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(in_a_after.as_array().unwrap().len(), 2);
+    assert_eq!(in_a_after[0]["body"], "only-in-A");
+    assert_eq!(in_a_after[1]["role"], "assistant");
+}
+
+#[tokio::test]
 async fn share_hooks_table_exists() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = Config::for_test(dir.path(), "test-secret-key-32-bytes-minimum!");
