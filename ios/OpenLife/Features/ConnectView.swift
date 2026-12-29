@@ -12,24 +12,31 @@ struct ConnectView: View {
     @State private var busy = false
     @State private var tab: ConnectTab = .register
     /// `true` when `/v1/meta` says an admin already exists. `nil` if the host is unreachable.
-    @State private var householdHasAdmin: Bool?
+    @State private var serverHasAdmin: Bool?
     private let client = APIClient()
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Хост") {
-                    TextField("LAN URL", text: $session.lanURL)
+                Section {
+                    TextField("http://openlife.local:8787", text: $session.lanURL)
                         .textInputAutocapitalization(.never)
                         .keyboardType(.URL)
+                        .textContentType(.URL)
                         .autocorrectionDisabled()
-                    TextField("Tailscale URL (необовʼязково)", text: $session.tailscaleURL)
+                        .accessibilityIdentifier("serverAddress")
+                        .accessibilityLabel("Адреса сервера")
+                    TextField("http://openlife.tailnet.ts.net:8787", text: $session.tailscaleURL)
                         .textInputAutocapitalization(.never)
                         .keyboardType(.URL)
+                        .textContentType(.URL)
                         .autocorrectionDisabled()
-                    Text("Спочатку mDNS `openlife.local:8787`, інакше MagicDNS. Той самий `/v1`.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("tailscaleURL")
+                        .accessibilityLabel("Tailscale URL")
+                } header: {
+                    Text("Адреса сервера")
+                } footer: {
+                    Text("LAN або MagicDNS. Той самий `/v1`.")
                 }
 
                 Picker("Вхід", selection: $tab) {
@@ -38,21 +45,30 @@ struct ConnectView: View {
                     }
                 }
                 .pickerStyle(.segmented)
+                .accessibilityIdentifier("connectTab")
 
                 switch tab {
                 case .register:
                     Section {
                         TextField("Імʼя", text: $displayName)
+                            .textContentType(.name)
+                            .accessibilityIdentifier("displayName")
                         TextField("Email", text: $email)
                             .textInputAutocapitalization(.never)
                             .keyboardType(.emailAddress)
+                            .textContentType(.emailAddress)
+                            .accessibilityIdentifier("email")
                         SecureField("Пароль", text: $password)
-                        TextField("Код запрошення", text: $inviteCode)
-                            .textInputAutocapitalization(.characters)
-                            .autocorrectionDisabled()
-                            .accessibilityIdentifier("inviteCode")
+                            .textContentType(.newPassword)
+                            .accessibilityIdentifier("password")
+                        if showsInviteField {
+                            TextField("Код запрошення", text: $inviteCode)
+                                .textInputAutocapitalization(.characters)
+                                .autocorrectionDisabled()
+                                .accessibilityIdentifier("inviteCode")
+                        }
                     } header: {
-                        Text(householdHasAdmin == true ? "Приєднатися до дому" : "Створити дім")
+                        Text(registerHeader)
                     } footer: {
                         Text(registerFooter)
                     }
@@ -61,13 +77,18 @@ struct ConnectView: View {
                         TextField("Email", text: $email)
                             .textInputAutocapitalization(.never)
                             .keyboardType(.emailAddress)
+                            .textContentType(.username)
+                            .accessibilityIdentifier("email")
                         SecureField("Пароль", text: $password)
+                            .textContentType(.password)
+                            .accessibilityIdentifier("password")
                     }
                 case .pair:
                     Section("Новий пристрій") {
                         TextField("Код pairing", text: $pairCode)
                             .textInputAutocapitalization(.never)
                             .keyboardType(.numberPad)
+                            .accessibilityIdentifier("pairCode")
                     }
                 }
 
@@ -86,6 +107,7 @@ struct ConnectView: View {
                         }
                     }
                     .disabled(busy)
+                    .accessibilityIdentifier("connectSubmit")
                     Button("Працювати офлайн") {
                         session.enterOfflineMode()
                         onConnected()
@@ -95,31 +117,49 @@ struct ConnectView: View {
                     Text("Повідомлення пишуться на пристрої. Синхронізація — коли хост reachable.")
                 }
             }
-            .navigationTitle("OpenLife")
+            .navigationTitle("Підключення")
             .task {
-                await refreshHousehold()
+                await refreshServerMeta()
             }
             .onChange(of: session.lanURL) { _, _ in
-                Task { await refreshHousehold() }
+                Task { await refreshServerMeta() }
+            }
+            .onChange(of: session.tailscaleURL) { _, _ in
+                Task { await refreshServerMeta() }
             }
         }
     }
 
-    private var registerFooter: String {
-        switch householdHasAdmin {
+    private var showsInviteField: Bool {
+        serverHasAdmin != false
+    }
+
+    private var registerHeader: String {
+        switch serverHasAdmin {
         case true:
-            return "Дім уже створено. Введіть код запрошення від адміністратора."
+            return "Реєстрація за запрошенням"
+        case false:
+            return "Перший користувач"
+        case nil:
+            return "Реєстрація"
+        }
+    }
+
+    private var registerFooter: String {
+        switch serverHasAdmin {
+        case true:
+            return "Сервер уже має адміністратора. Введіть код запрошення."
         case false:
             return "Ви перший користувач — код запрошення не потрібен."
         case nil:
-            return "Перший користувач лишає поле порожнім. Наступні вводять код від адміністратора."
+            return "Перший користувач лишає код порожнім. Наступні вводять код від адміністратора."
         }
     }
 
     private var actionTitle: String {
         switch tab {
         case .register:
-            return householdHasAdmin == true ? "Приєднатися" : "Створити дім"
+            return serverHasAdmin == true ? "Приєднатися" : "Зареєструватися"
         case .login:
             return ConnectTab.login.actionTitle
         case .pair:
@@ -127,23 +167,23 @@ struct ConnectView: View {
         }
     }
 
-    private func refreshHousehold() async {
+    private func refreshServerMeta() async {
         let host = await client.firstReachableHost(session.candidateURLs())
         guard let host else {
-            householdHasAdmin = nil
+            serverHasAdmin = nil
             return
         }
         do {
             let meta = try await client.meta(baseURL: host)
             if let hasAdmin = meta.hasAdmin {
-                householdHasAdmin = hasAdmin
+                serverHasAdmin = hasAdmin
             } else if let setupRequired = meta.setupRequired {
-                householdHasAdmin = !setupRequired
+                serverHasAdmin = !setupRequired
             } else {
-                householdHasAdmin = nil
+                serverHasAdmin = nil
             }
         } catch {
-            householdHasAdmin = nil
+            serverHasAdmin = nil
         }
     }
 
@@ -154,7 +194,7 @@ struct ConnectView: View {
         Task {
             defer { busy = false }
             do {
-                if tab == .register, householdHasAdmin == true {
+                if tab == .register, serverHasAdmin == true {
                     let code = inviteCode.trimmingCharacters(in: .whitespacesAndNewlines)
                     if code.isEmpty {
                         session.lastError = "Потрібне запрошення адміністратора"
@@ -209,7 +249,7 @@ private enum ConnectTab: String, CaseIterable, Identifiable {
 
     var actionTitle: String {
         switch self {
-        case .register: return "Створити дім"
+        case .register: return "Зареєструватися"
         case .login: return "Увійти"
         case .pair: return "Привʼязати пристрій"
         }

@@ -1,13 +1,50 @@
 import XCTest
 
 final class ConnectInviteUITests: XCTestCase {
-    func testRegisterShowsInviteCodeField() throws {
+    func testFirstInstallShowsLoginRegisterAndServerAddress() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing-connect"]
         app.launch()
 
-        XCTAssertTrue(app.navigationBars["OpenLife"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.navigationBars["Підключення"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["Адреса сервера"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.textFields["serverAddress"].exists)
+        XCTAssertTrue(app.segmentedControls.buttons["Реєстрація"].exists)
+        XCTAssertTrue(app.segmentedControls.buttons["Вхід"].exists)
+        XCTAssertTrue(app.textFields["Імʼя"].exists || app.textFields["displayName"].exists)
+        XCTAssertTrue(app.textFields["Email"].exists || app.textFields["email"].exists)
+        XCTAssertTrue(app.secureTextFields["Пароль"].exists || app.secureTextFields["password"].exists)
+        XCTAssertTrue(app.buttons["Зареєструватися"].exists || app.buttons["Приєднатися"].exists)
+        XCTAssertFalse(app.staticTexts["Дім"].exists)
+        XCTAssertFalse(app.buttons["Створити дім"].exists)
+
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "ios-first-install-connect"
+        screenshot.lifetime = .keepAlways
+        self.add(screenshot)
+    }
+
+    func testRegisterShowsInviteCodeWhenHostUnknown() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-connect"]
+        app.launch()
+
+        XCTAssertTrue(app.navigationBars["Підключення"].waitForExistence(timeout: 6))
         XCTAssertTrue(app.textFields["inviteCode"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.buttons["Створити дім"].exists || app.buttons["Приєднатися"].exists)
+        XCTAssertTrue(app.buttons["Зареєструватися"].exists || app.buttons["Приєднатися"].exists)
+    }
+
+    func testLoginTabShowsEmailAndPassword() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-connect"]
+        app.launch()
+
+        XCTAssertTrue(app.navigationBars["Підключення"].waitForExistence(timeout: 6))
+        let login = app.segmentedControls.buttons["Вхід"]
+        XCTAssertTrue(login.waitForExistence(timeout: 3))
+        login.tap()
+        XCTAssertTrue(app.textFields["Email"].waitForExistence(timeout: 2) || app.textFields["email"].exists)
+        XCTAssertTrue(app.secureTextFields["Пароль"].exists || app.secureTextFields["password"].exists)
+        XCTAssertTrue(app.buttons["Увійти"].exists)
     }
 }
