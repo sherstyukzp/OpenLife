@@ -64,6 +64,10 @@ struct LocalMessage: Identifiable, Equatable, Sendable {
     var role: ChatRole
     var content: String
     var createdAt: String
+    var updatedAt: String
+    var version: Int64
+    var baseVersion: Int64
+    var syncStatus: MutationSyncStatus
 }
 
 enum WorkspaceID: Equatable, Hashable {

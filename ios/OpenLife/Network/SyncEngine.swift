@@ -44,8 +44,7 @@ final class SyncEngine {
         guard !pending.isEmpty else { return }
         let batchId = UUID().uuidString.lowercased()
         let records: [PushRecordBody] = pending.map { item in
-            let payload = (try? TaskPayload.decode(item.payloadJSON)) ?? TaskPayload(title: "")
-            return PushRecordBody(
+            PushRecordBody(
                 entityType: item.entityType,
                 clientId: item.clientId,
                 updatedAt: item.createdAt,
@@ -54,7 +53,7 @@ final class SyncEngine {
                 baseVersion: item.baseVersion,
                 deviceId: session.deviceId,
                 mutationId: item.mutationId,
-                payload: payload
+                payload: JSONValue.parse(item.payloadJSON)
             )
         }
         let body = PushRequestBody(deviceId: session.deviceId, mutationId: batchId, records: records)
@@ -76,16 +75,24 @@ final class SyncEngine {
         while guardLoop < 20 {
             guardLoop += 1
             let page = try await client.pull(baseURL: host, token: token, since: since)
-            for record in page.records where record.entityType == "task" {
-                let payloadJSON = (try? record.payload?.json()) ?? "{}"
-                try store.applyPulledTask(SyncRecord(
+            for record in page.records {
+                let payloadJSON = record.payload?.jsonString() ?? "{}"
+                let syncRecord = SyncRecord(
                     entityType: record.entityType,
                     clientId: record.clientId,
                     updatedAt: record.updatedAt,
                     isArchived: record.isArchived ?? false,
                     version: record.version,
                     payloadJSON: payloadJSON
-                ))
+                )
+                switch record.entityType {
+                case "task":
+                    try store.applyPulledTask(syncRecord)
+                case "channel_message":
+                    try store.applyPulledChannelMessage(syncRecord)
+                default:
+                    break
+                }
             }
             try store.setSyncCursor(page.syncVersion)
             since = page.syncVersion

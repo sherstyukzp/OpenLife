@@ -95,6 +95,9 @@ async fn apply_record(
         "goal" => crate::routers::goals::upsert_from_sync(state, user, rec, device).await,
         "habit" => crate::routers::habits::upsert_from_sync(state, user, rec, device).await,
         "note" => crate::routers::notes::upsert_from_sync(state, user, rec, device).await,
+        "channel_message" => {
+            crate::routers::channel_messages::upsert_from_sync(state, user, rec, device).await
+        }
         "budget_book" | "account" | "category" | "transaction" | "budget" => {
             crate::finance::upsert_from_sync(state, user, rec, device).await
         }
@@ -116,6 +119,7 @@ async fn load_version(
         "goal" => "goals",
         "habit" => "habits",
         "note" => "notes",
+        "channel_message" => "channel_messages",
         "budget_book" => "budget_books",
         "account" => "accounts",
         "category" => "categories",

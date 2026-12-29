@@ -10,6 +10,7 @@ const TABLES: &[&str] = &[
     "habit_entries",
     "tasks",
     "notes",
+    "channel_messages",
     "budget_books",
     "accounts",
     "categories",

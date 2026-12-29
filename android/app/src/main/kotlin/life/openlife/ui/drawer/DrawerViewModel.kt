@@ -10,10 +10,12 @@ import kotlinx.coroutines.launch
 import life.openlife.data.repo.ChannelRepository
 import life.openlife.data.repo.DEFAULT_FOLDER_NAME
 import life.openlife.data.repo.DrawerUiState
+import life.openlife.data.repo.MessageRepository
 import life.openlife.di.AppContainer
 
 class DrawerViewModel(
     private val channels: ChannelRepository,
+    private val messages: MessageRepository,
 ) : ViewModel() {
     val ui: StateFlow<DrawerUiState> = channels.observeDrawer().stateIn(
         viewModelScope,
@@ -58,7 +60,10 @@ class DrawerViewModel(
     }
 
     fun deleteChannel(id: String) {
-        viewModelScope.launch { channels.deleteChannel(id) }
+        viewModelScope.launch {
+            messages.deleteForChannel(id)
+            channels.deleteChannel(id)
+        }
     }
 
     companion object {
@@ -66,7 +71,10 @@ class DrawerViewModel(
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return DrawerViewModel(container.channelRepository) as T
+                    return DrawerViewModel(
+                        container.channelRepository,
+                        container.messageRepository,
+                    ) as T
                 }
             }
     }

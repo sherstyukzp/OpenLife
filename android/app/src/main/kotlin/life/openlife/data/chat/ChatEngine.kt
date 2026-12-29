@@ -91,4 +91,8 @@ fun ChatRole.apiRole(): String = when (this) {
 }
 
 fun parseChatRole(raw: String): ChatRole =
-    if (raw.equals("assistant", ignoreCase = true)) ChatRole.Assistant else ChatRole.User
+    if (raw.equals("assistant", ignoreCase = true) || raw.equals("ai", ignoreCase = true)) {
+        ChatRole.Assistant
+    } else {
+        ChatRole.User
+    }

@@ -70,15 +70,6 @@ data class ChannelEntity(
     val sortOrder: Long,
 )
 
-@Entity(tableName = "chat_messages")
-data class ChatMessageEntity(
-    @PrimaryKey val clientId: String,
-    val channelId: String,
-    val role: String,
-    val content: String,
-    val createdAt: String,
-)
-
 @Dao
 interface TaskDao {
     @Query(
@@ -167,23 +158,36 @@ interface ChannelDao {
     suspend fun delete(id: String)
 }
 
-@Dao
-interface ChatMessageDao {
-    @Query(
-        "SELECT * FROM chat_messages WHERE channelId = :channelId ORDER BY createdAt, clientId",
-    )
-    fun observeInChannel(channelId: String): Flow<List<ChatMessageEntity>>
+@Entity(tableName = "channel_messages")
+data class ChannelMessageEntity(
+    @PrimaryKey val clientId: String,
+    val channelClientId: String,
+    val role: String,
+    val body: String,
+    val version: Long,
+    val baseVersion: Long,
+    val createdAt: String,
+    val updatedAt: String,
+)
 
+@Dao
+interface ChannelMessageDao {
     @Query(
-        "SELECT * FROM chat_messages WHERE channelId = :channelId ORDER BY createdAt, clientId",
+        "SELECT * FROM channel_messages WHERE channelClientId = :channelId ORDER BY createdAt",
     )
-    suspend fun listInChannel(channelId: String): List<ChatMessageEntity>
+    fun observeInChannel(channelId: String): Flow<List<ChannelMessageEntity>>
+
+    @Query("SELECT * FROM channel_messages WHERE clientId = :clientId")
+    suspend fun get(clientId: String): ChannelMessageEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(message: ChatMessageEntity)
+    suspend fun upsert(message: ChannelMessageEntity)
 
-    @Query("DELETE FROM chat_messages WHERE channelId = :channelId")
-    suspend fun deleteInChannel(channelId: String)
+    @Query("DELETE FROM channel_messages WHERE clientId = :clientId")
+    suspend fun delete(clientId: String)
+
+    @Query("DELETE FROM channel_messages WHERE channelClientId = :channelId")
+    suspend fun deleteForChannel(channelId: String)
 }
 
 @Database(
@@ -193,7 +197,7 @@ interface ChatMessageDao {
         SyncCursorEntity::class,
         ChannelFolderEntity::class,
         ChannelEntity::class,
-        ChatMessageEntity::class,
+        ChannelMessageEntity::class,
     ],
     version = 3,
     exportSchema = false,
@@ -204,5 +208,5 @@ abstract class OpenLifeDatabase : RoomDatabase() {
     abstract fun cursorDao(): CursorDao
     abstract fun channelFolderDao(): ChannelFolderDao
     abstract fun channelDao(): ChannelDao
-    abstract fun chatMessageDao(): ChatMessageDao
+    abstract fun channelMessageDao(): ChannelMessageDao
 }

@@ -52,10 +52,12 @@ class AppContainer(context: Context) {
     val channelRepository: ChannelRepository = ChannelRepository(
         folderDao = db.channelFolderDao(),
         channelDao = db.channelDao(),
-        messageDao = db.chatMessageDao(),
     )
 
-    val messageRepository: MessageRepository = MessageRepository(db.chatMessageDao())
+    val messageRepository: MessageRepository = MessageRepository(
+        messageDao = db.channelMessageDao(),
+        mutationDao = db.mutationDao(),
+    )
 
     val chatEngine: ChatEngine = ChatEngine(
         provider = ChatProvider(http, json),
@@ -73,6 +75,7 @@ class AppContainer(context: Context) {
         client = client,
         hostProbe = hostProbe,
         taskRepository = taskRepository,
+        messageRepository = messageRepository,
         cursorDao = db.cursorDao(),
         json = json,
         modelStore = modelStore,

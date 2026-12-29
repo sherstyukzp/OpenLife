@@ -3,6 +3,15 @@ import Foundation
 enum ChatRole: String, Equatable, Sendable {
     case user
     case assistant
+
+    static func parse(_ raw: String?) -> ChatRole {
+        switch raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "assistant", "ai":
+            return .assistant
+        default:
+            return .user
+        }
+    }
 }
 
 struct ChatTaskRef: Equatable, Sendable {

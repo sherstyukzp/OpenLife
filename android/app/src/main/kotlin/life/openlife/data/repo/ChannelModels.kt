@@ -1,6 +1,6 @@
 package life.openlife.data.repo
 
-const val DEFAULT_CHANNEL_ID = "channel-use"
+const val DEFAULT_CHANNEL_ID = "use-inbox"
 const val DEFAULT_CHANNEL_NAME = "Усе"
 const val DEFAULT_CHANNEL_SUBTITLE = "Ваш основний канал"
 const val DEFAULT_FOLDER_NAME = "Проєкти"

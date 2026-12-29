@@ -279,6 +279,22 @@ pub struct BudgetRow {
 }
 
 #[derive(Debug, Clone, FromRow)]
+pub struct ChannelMessageRow {
+    pub id: String,
+    pub client_id: String,
+    pub user_id: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub is_archived: bool,
+    pub archived_at: Option<String>,
+    pub version: i64,
+    pub updated_by_device_id: Option<String>,
+    pub channel_client_id: String,
+    pub role: String,
+    pub body: String,
+}
+
+#[derive(Debug, Clone, FromRow)]
 pub struct SyncEventRow {
     pub id: i64,
     pub user_id: String,

@@ -409,6 +409,35 @@ pub struct TaskResponse {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+pub struct ChannelMessageCreate {
+    pub client_id: Option<String>,
+    pub channel_client_id: String,
+    pub body: String,
+    /// `user` or `assistant`. Missing means user.
+    #[serde(default)]
+    pub role: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ChannelMessagePatch {
+    pub body: Option<String>,
+    pub channel_client_id: Option<String>,
+    pub role: Option<String>,
+    pub is_archived: Option<bool>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ChannelMessageResponse {
+    pub id: String,
+    pub body: String,
+    pub role: String,
+    pub channel_client_id: String,
+    pub is_archived: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
 pub struct NoteCreate {
     pub client_id: Option<String>,
     pub title: Option<String>,

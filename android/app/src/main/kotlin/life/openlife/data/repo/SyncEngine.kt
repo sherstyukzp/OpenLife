@@ -23,6 +23,7 @@ class SyncEngine(
     private val client: OpenLifeClient,
     private val hostProbe: HostProbe,
     private val taskRepository: TaskRepository,
+    private val messageRepository: MessageRepository,
     private val cursorDao: CursorDao,
     private val json: Json,
     private val modelStore: ModelStore? = null,
@@ -91,12 +92,22 @@ class SyncEngine(
         resp.results.forEach { result ->
             val src = pending.find { it.clientId == result.clientId } ?: return@forEach
             when (result.status) {
-                "accepted" -> taskRepository.markAccepted(
-                    src.mutationId,
-                    src.clientId,
-                    result.serverVersion,
-                )
-                "conflicted" -> taskRepository.markConflicted(src.mutationId)
+                "accepted" -> when (src.entityType) {
+                    "channel_message" -> messageRepository.markAccepted(
+                        src.mutationId,
+                        src.clientId,
+                        result.serverVersion,
+                    )
+                    else -> taskRepository.markAccepted(
+                        src.mutationId,
+                        src.clientId,
+                        result.serverVersion,
+                    )
+                }
+                "conflicted" -> when (src.entityType) {
+                    "channel_message" -> messageRepository.markConflicted(src.mutationId)
+                    else -> taskRepository.markConflicted(src.mutationId)
+                }
                 else -> Unit
             }
         }
@@ -112,13 +123,20 @@ class SyncEngine(
         do {
             val page = client.pull(base, token, since, cursor)
             page.records.forEach { rec ->
-                if (rec.entityType == "task") {
-                    taskRepository.applyPulledTask(
+                when (rec.entityType) {
+                    "task" -> taskRepository.applyPulledTask(
                         clientId = rec.clientId,
                         payload = rec.payload,
                         version = rec.version,
                         archived = rec.isArchived,
                     )
+                    "channel_message" -> messageRepository.applyPulled(
+                        clientId = rec.clientId,
+                        payload = rec.payload,
+                        version = rec.version,
+                        archived = rec.isArchived,
+                    )
+                    else -> Unit
                 }
             }
             since = page.syncVersion

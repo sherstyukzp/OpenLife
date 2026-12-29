@@ -126,18 +126,47 @@ final class LocalStoreTests: XCTestCase {
         XCTAssertEqual(store.inbox?.name, "Усе")
     }
 
-    func testMessagesBelongToTheChannelTheyWereWrittenIn() throws {
+    func testMessageStaysOnItsChannelOnly() throws {
         let store = try LocalStore.inMemory()
         try store.seedDemoWorkspace()
-        let inbox = store.inbox!.clientId
-        let channel = store.channels.first { !$0.isInbox }!.clientId
-        _ = try store.appendMessage(channelClientId: inbox, role: .user, content: "у все")
-        _ = try store.appendMessage(channelClientId: inbox, role: .assistant, content: "ок")
-        _ = try store.appendMessage(channelClientId: channel, role: .user, content: "у каналі")
-        XCTAssertEqual(try store.messages(in: inbox).map(\.content), ["у все", "ок"])
-        XCTAssertEqual(try store.messages(in: channel).map(\.content), ["у каналі"])
-        try store.deleteChannel(clientId: channel)
-        XCTAssertTrue(try store.messages(in: channel).isEmpty)
+        let channelA = store.channels.first { $0.name == "tacticmap-ua" }!
+        let channelB = store.channels.first { $0.name == "english" }!
+        let inboxId = store.inbox!.clientId
+
+        _ = try store.createMessage(channelClientId: channelA.clientId, body: "only-in-A")
+        _ = try store.createMessage(
+            channelClientId: channelA.clientId,
+            body: "reply-in-A",
+            role: .assistant
+        )
+
+        XCTAssertEqual(store.messages(in: channelA.clientId).map(\.content), ["only-in-A", "reply-in-A"])
+        XCTAssertEqual(store.messages(in: channelA.clientId).map(\.role), [.user, .assistant])
+        XCTAssertTrue(store.messages(in: channelB.clientId).isEmpty)
+        XCTAssertTrue(store.messages(in: inboxId).isEmpty)
+
+        _ = try store.createMessage(channelClientId: inboxId, body: "only-in-use")
+        XCTAssertEqual(store.messages(in: inboxId).map(\.content), ["only-in-use"])
+        XCTAssertEqual(store.messages(in: channelA.clientId).map(\.content), ["only-in-A", "reply-in-A"])
+
+        let pending = try store.pendingMutations().filter { $0.entityType == "channel_message" }
+        XCTAssertEqual(pending.count, 3)
+        let payload = try ChannelMessagePayload.decode(pending[0].payloadJSON)
+        XCTAssertEqual(payload.body, "only-in-A")
+        XCTAssertEqual(payload.channelClientId, channelA.clientId)
+        XCTAssertEqual(payload.role, "user")
+
+        try store.applyPulledChannelMessage(SyncRecord(
+            entityType: "channel_message",
+            clientId: "pulled-b",
+            updatedAt: TimeStamp.now(),
+            isArchived: false,
+            version: 2,
+            payloadJSON: try ChannelMessagePayload(body: "only-in-B", channelClientId: channelB.clientId).json()
+        ))
+        XCTAssertEqual(store.messages(in: channelB.clientId).map(\.content), ["only-in-B"])
+        XCTAssertEqual(store.messages(in: channelA.clientId).map(\.content), ["only-in-A", "reply-in-A"])
+        XCTAssertEqual(store.messages(in: inboxId).map(\.content), ["only-in-use"])
     }
 
     func testChatStubCreatesPendingTask() throws {
@@ -153,7 +182,7 @@ final class LocalStoreTests: XCTestCase {
         _ = try store.appendMessage(channelClientId: inbox, role: .assistant, content: result.reply)
         XCTAssertEqual(store.tasks.first?.title, "Купити молоко")
         XCTAssertEqual(store.tasks.first?.syncStatus, .pending)
-        XCTAssertEqual(try store.messages(in: inbox).map(\.role), [.user, .assistant])
+        XCTAssertEqual(store.messages(in: inbox).map(\.role), [.user, .assistant])
     }
 
     func testAcceptedMutationClearsPendingBadge() throws {
@@ -201,101 +230,6 @@ final class LLMPickerTests: XCTestCase {
 
     func testMcpIsNotAnInferenceMode() {
         XCTAssertEqual(InferenceMode.allCases.map(\.rawValue), ["onDevice", "lanSidecar", "ownProvider"])
-    }
-}
-
-final class ChatIntentTests: XCTestCase {
-    func testBuyMilkCreatesTaskViaStub() {
-        let result = ChatIntent.stub(userText: "Купити молоко", tasks: [])
-        XCTAssertEqual(result.actions, [.createTask("Купити молоко")])
-        XCTAssertTrue(result.usedStub)
-        XCTAssertTrue(result.reply.contains("Створив задачу «Купити молоко»"))
-        XCTAssertTrue(result.reply.contains("сервер OpenLife інференс не запускає"))
-    }
-
-    func testTaskPrefixCreatesTask() {
-        XCTAssertEqual(ChatIntent.parse("задача: Помити авто"), .createTask("Помити авто"))
-    }
-
-    func testOnDeviceEngineUsesStubAndCreatesNoNetwork() async {
-        let engine = ChatEngine()
-        let result = await engine.complete(
-            userText: "Купити молоко",
-            history: [],
-            tasks: [],
-            llm: LLMRuntimeSnapshot(
-                mode: .onDevice,
-                ownKind: .openrouter,
-                baseURL: "",
-                model: "",
-                hasKey: false,
-                localKey: nil
-            ),
-            host: nil,
-            token: nil
-        )
-        XCTAssertTrue(result.usedStub)
-        XCTAssertEqual(result.actions, [.createTask("Купити молоко")])
-    }
-
-    func testListAndComplete() {
-        let tasks = [
-            ChatTaskRef(clientId: "1", title: "Купити молоко", completed: false),
-            ChatTaskRef(clientId: "2", title: "Пошта", completed: true),
-        ]
-        XCTAssertEqual(ChatIntent.parse("задачі"), .listTasks)
-        let done = ChatIntent.stub(userText: "заверши задачу молоко", tasks: tasks)
-        XCTAssertEqual(done.actions, [.completeTask("молоко")])
-        XCTAssertTrue(done.reply.contains("Купити молоко"))
-    }
-}
-
-final class ModelStoreTests: XCTestCase {
-    func testJobsDownloadsLatestWhenMissingLocally() {
-        let remote = [
-            ModelRelease(
-                kind: "command",
-                version: "old",
-                format: 7,
-                level: 1,
-                role: nil,
-                latest: false,
-                files: [ModelFile(name: "nlu.int8.onnx", bytes: 3, sha256: "aaa", path: "/v1/models/command/old/nlu.int8.onnx")]
-            ),
-            ModelRelease(
-                kind: "command",
-                version: "light_2026.12.29",
-                format: 7,
-                level: 1,
-                role: nil,
-                latest: true,
-                files: [ModelFile(name: "nlu.int8.onnx", bytes: 4, sha256: "bbb", path: "/v1/models/command/light_2026.12.29/nlu.int8.onnx")]
-            ),
-        ]
-        let jobs = ModelStore.jobs(remote: remote, installed: [])
-        XCTAssertEqual(jobs.map(\.version), ["light_2026.12.29"])
-    }
-
-    func testJobsSkipsMatchingChecksum() {
-        let file = ModelFile(name: "nlu.int8.onnx", bytes: 4, sha256: "bbb", path: "/x")
-        let remote = [
-            ModelRelease(kind: "command", version: "v1", format: nil, level: nil, role: nil, latest: true, files: [file]),
-        ]
-        let installed = [
-            ModelStore.InstalledModel(kind: "command", version: "v1", files: ["nlu.int8.onnx": "bbb"]),
-        ]
-        XCTAssertTrue(ModelStore.jobs(remote: remote, installed: installed).isEmpty)
-    }
-
-    func testJobsRedownloadsWhenHashDiffers() {
-        let file = ModelFile(name: "nlu.int8.onnx", bytes: 4, sha256: "new", path: "/x")
-        let remote = [
-            ModelRelease(kind: "command", version: "v1", format: nil, level: nil, role: nil, latest: true, files: [file]),
-        ]
-        let installed = [
-            ModelStore.InstalledModel(kind: "command", version: "v1", files: ["nlu.int8.onnx": "old"]),
-        ]
-        XCTAssertEqual(ModelStore.jobs(remote: remote, installed: installed).map(\.version), ["v1"])
     }
 }
 

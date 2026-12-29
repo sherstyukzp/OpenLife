@@ -67,6 +67,7 @@ struct ChannelWorkspaceView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .id(channel.clientId)
     }
 
     private var emptyDescription: String {
