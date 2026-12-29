@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenLife — моделі</title>
+  <style>
+    :root {
+      --bg: #12150f;
+      --card: #1c2118;
+      --fg: #e7eee2;
+      --muted: #9aa894;
+      --accent: #7cb342;
+      --accent-ink: #12150f;
+      --danger: #ef9a9a;
+      --border: #2d3628;
+      --input: #151910;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 16px/1.45 system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+    }
+    main {
+      max-width: 42rem;
+      margin: 0 auto;
+      padding: 1.5rem 1rem 3rem;
+    }
+    h1 { font-size: 1.35rem; margin: 0 0 .35rem; }
+    h2 { font-size: 1.05rem; margin: 0 0 .75rem; }
+    p, label { color: var(--muted); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: .75rem;
+      padding: 1rem 1.1rem;
+      margin: 1rem 0;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; }
+    label { display: flex; flex-direction: column; gap: .25rem; font-size: .85rem; flex: 1 1 8rem; }
+    input, select {
+      background: var(--input);
+      color: var(--fg);
+      border: 1px solid var(--border);
+      border-radius: .45rem;
+      padding: .5rem .6rem;
+      font: inherit;
+    }
+    button {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border: 0;
+      border-radius: .45rem;
+      padding: .55rem .9rem;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--border); }
+    button:disabled { opacity: .55; cursor: wait; }
+    .status { min-height: 1.3em; margin: .4rem 0 0; }
+    .status.err { color: var(--danger); }
+    .status.ok { color: var(--accent); }
+    table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+    th, td { text-align: left; padding: .4rem .3rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 500; }
+    .empty { color: var(--muted); }
+    .who { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
+    .files { color: var(--fg); }
+    #app[hidden], #login[hidden] { display: none; }
+    .hint { font-size: .85rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>OpenLife — моделі</h1>
+    <p class="hint">Залити command / voice файли на цей сервер. PUT іде в існуючі <code>/v1/models/…</code>.</p>
+
+    <section id="login" class="card">
+      <h2>Увійти</h2>
+      <form id="login-form">
+        <div class="row">
+          <label>Email <input id="email" type="email" autocomplete="username" required></label>
+          <label>Пароль <input id="password" type="password" autocomplete="current-password" required minlength="6"></label>
+        </div>
+        <div class="row" style="margin-top:.75rem">
+          <button type="submit">Увійти</button>
+          <button type="button" class="secondary" id="register-btn">Створити обліковий запис</button>
+        </div>
+      </form>
+      <p class="status" id="login-status"></p>
+    </section>
+
+    <section id="app" hidden>
+      <div class="who">
+        <p id="who"></p>
+        <button type="button" class="secondary" id="logout">Вийти</button>
+      </div>
+
+      <section class="card">
+        <h2>Каталог</h2>
+        <div id="catalog"><p class="empty">Завантаження…</p></div>
+      </section>
+
+      <section class="card">
+        <h2>Залити файли</h2>
+        <form id="upload-form">
+          <div class="row">
+            <label>Тип
+              <select id="kind">
+                <option value="command">command</option>
+                <option value="voice">voice</option>
+              </select>
+            </label>
+            <label>Версія <input id="version" required placeholder="light_2026.12.24.1829"></label>
+          </div>
+          <div class="row">
+            <label>Формат <input id="format" type="number" min="1" placeholder="7"></label>
+            <label>Рівень <input id="level" type="number" min="1" placeholder="1"></label>
+            <label>Роль
+              <select id="role">
+                <option value="">—</option>
+                <option value="recognition">recognition</option>
+                <option value="synthesis">synthesis</option>
+              </select>
+            </label>
+          </div>
+          <label style="margin-top:.6rem">Файли
+            <input id="files" type="file" multiple required>
+          </label>
+          <p class="hint">Command: nlu.int8.onnx, tokenizer.json, tokenizer_config.json, labels.json, object_types.json. Voice: zip + роль.</p>
+          <div class="row" style="margin-top:.75rem">
+            <button type="submit" id="upload-btn">Залити</button>
+          </div>
+        </form>
+        <p class="status" id="upload-status"></p>
+      </section>
+    </section>
+  </main>
+  <script>
+    const TOKEN_KEY = "openlife_access_token";
+    const EMAIL_KEY = "openlife_email";
+
+    const loginEl = document.getElementById("login");
+    const appEl = document.getElementById("app");
+    const whoEl = document.getElementById("who");
+    const loginStatus = document.getElementById("login-status");
+    const uploadStatus = document.getElementById("upload-status");
+    const catalogEl = document.getElementById("catalog");
+
+    function token() { return sessionStorage.getItem(TOKEN_KEY); }
+
+    function setStatus(el, msg, ok) {
+      el.textContent = msg || "";
+      el.className = "status" + (msg ? (ok ? " ok" : " err") : "");
+    }
+
+    function esc(s) {
+      return String(s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    async function readError(res) {
+      try {
+        const body = await res.json();
+        return (body.error && body.error.message) || res.statusText;
+      } catch {
+        return res.statusText;
+      }
+    }
+
+    function showApp() {
+      loginEl.hidden = true;
+      appEl.hidden = false;
+      whoEl.textContent = sessionStorage.getItem(EMAIL_KEY) || "";
+      loadCatalog();
+    }
+
+    function showLogin() {
+      sessionStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(EMAIL_KEY);
+      appEl.hidden = true;
+      loginEl.hidden = false;
+    }
+
+    async function authPost(path, email, password) {
+      const res = await fetch(path, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      if (!res.ok) throw new Error(await readError(res));
+      const data = await res.json();
+      if (!data.access_token) throw new Error("немає токена");
+      sessionStorage.setItem(TOKEN_KEY, data.access_token);
+      sessionStorage.setItem(EMAIL_KEY, email);
+      showApp();
+    }
+
+    document.getElementById("login-form").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      setStatus(loginStatus, "");
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      try {
+        await authPost("/v1/auth/token", email, password);
+      } catch (err) {
+        setStatus(loginStatus, err.message, false);
+      }
+    });
+
+    document.getElementById("register-btn").addEventListener("click", async () => {
+      setStatus(loginStatus, "");
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      try {
+        await authPost("/v1/auth/register", email, password);
+      } catch (err) {
+        setStatus(loginStatus, err.message, false);
+      }
+    });
+
+    document.getElementById("logout").addEventListener("click", showLogin);
+
+    async function loadCatalog() {
+      catalogEl.innerHTML = "<p class=\"empty\">Завантаження…</p>";
+      const res = await fetch("/v1/models", {
+        headers: { authorization: "Bearer " + token() },
+      });
+      if (res.status === 401) {
+        showLogin();
+        setStatus(loginStatus, "Сесію закінчено. Увійдіть знову.", false);
+        return;
+      }
+      if (!res.ok) {
+        catalogEl.innerHTML = "<p class=\"status err\">" + esc(await readError(res)) + "</p>";
+        return;
+      }
+      const data = await res.json();
+      const models = data.models || [];
+      if (!models.length) {
+        catalogEl.innerHTML = "<p class=\"empty\">На сервері ще немає моделей.</p>";
+        return;
+      }
+      const rows = models.map((m) => {
+        const files = (m.files || []).map((f) => esc(f.name) + " (" + f.bytes + " Б)").join("<br>");
+        const meta = [
+          m.format != null ? "format " + m.format : "",
+          m.level != null ? "level " + m.level : "",
+          m.role ? "role " + m.role : "",
+          m.latest ? "latest" : "",
+        ].filter(Boolean).join(" · ");
+        return "<tr><td>" + esc(m.kind) + "</td><td>" + esc(m.version) + "</td><td>" +
+          esc(meta) + "</td><td class=\"files\">" + files + "</td></tr>";
+      }).join("");
+      catalogEl.innerHTML = "<table><thead><tr><th>Тип</th><th>Версія</th><th>Мета</th><th>Файли</th></tr></thead><tbody>" +
+        rows + "</tbody></table>";
+    }
+
+    document.getElementById("upload-form").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const kind = document.getElementById("kind").value;
+      const version = document.getElementById("version").value.trim();
+      const format = document.getElementById("format").value.trim();
+      const level = document.getElementById("level").value.trim();
+      const role = document.getElementById("role").value;
+      const files = [...document.getElementById("files").files];
+      const btn = document.getElementById("upload-btn");
+      if (!files.length) {
+        setStatus(uploadStatus, "Оберіть файли.", false);
+        return;
+      }
+      btn.disabled = true;
+      setStatus(uploadStatus, "");
+      try {
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          setStatus(uploadStatus, "Заливаю " + (i + 1) + "/" + files.length + ": " + file.name, true);
+          const headers = { authorization: "Bearer " + token() };
+          if (format) headers["x-openlife-format"] = format;
+          if (level) headers["x-openlife-level"] = level;
+          if (role) headers["x-openlife-role"] = role;
+          const path = "/v1/models/" + encodeURIComponent(kind) + "/" +
+            encodeURIComponent(version) + "/" + encodeURIComponent(file.name);
+          const res = await fetch(path, { method: "PUT", headers, body: file });
+          if (!res.ok) throw new Error(file.name + ": " + await readError(res));
+        }
+        setStatus(uploadStatus, "Залито файлів: " + files.length, true);
+        await loadCatalog();
+      } catch (err) {
+        setStatus(uploadStatus, err.message, false);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    if (token()) showApp();
+  </script>
+</body>
+</html>

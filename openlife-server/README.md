@@ -16,6 +16,7 @@ Listens on `0.0.0.0:8787`. Data: `./data/openlife.sqlite3`. Backup copies go to 
 
 - Health: `GET /health`
 - Ready: `GET /readyz`
+- Models UI: `GET /` and `GET /models` (login, then list + multi-file PUT)
 - OpenAPI: `/docs` and `/openapi.json`
 - Meta: `GET /v1/meta` (`setup_required`; `has_admin` is true once any user exists)
 - First user creates the house: `POST /v1/auth/register`
@@ -31,6 +32,7 @@ The server does **not** run an LLM. `POST /v1/chat/completions` and `POST /v1/sp
 
 On-device models (any signed-in user):
 
+- Browser: open `http://127.0.0.1:8787/models`, sign in, pick kind/version/format/level/role, upload files
 - `GET /v1/models` — versioned catalog (`command` and `voice`)
 - `GET /v1/models/{kind}/{version}/{filename}` — download
 - `PUT /v1/models/{kind}/{version}/{filename}` — upload/replace (optional headers `x-openlife-format`, `x-openlife-level`, `x-openlife-role`)

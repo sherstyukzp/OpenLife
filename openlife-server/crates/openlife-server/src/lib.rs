@@ -18,6 +18,7 @@ pub mod services;
 pub mod state;
 pub mod sync;
 pub mod util;
+pub mod web;
 
 pub use config::Config;
 pub use http::{AppError, ListQuery};
@@ -30,6 +31,7 @@ use tower_http::trace::TraceLayer;
 
 pub fn router(state: AppState) -> Router {
     Router::new()
+        .merge(web::router())
         .merge(routers::health::router())
         .merge(openapi::router())
         .nest("/v1", v1_router())
