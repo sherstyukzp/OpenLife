@@ -171,11 +171,15 @@ struct PullRecordBody: Decodable {
 
 struct AIConfigResponse: Decodable {
     var enabled: Bool?
+    var inference: String?
+    var storesKey: Bool?
     var defaultModel: String?
     var sidecar: AISidecarStatus?
 
     enum CodingKeys: String, CodingKey {
         case enabled
+        case inference
+        case storesKey = "stores_key"
         case defaultModel = "default_model"
         case sidecar
     }
@@ -184,4 +188,34 @@ struct AIConfigResponse: Decodable {
 struct AISidecarStatus: Decodable {
     var kind: String?
     var reachable: Bool?
+}
+
+struct LlmKeyRequest: Encodable {
+    var kind: String
+    var baseURL: String?
+    var model: String?
+    var apiKey: String
+
+    enum CodingKeys: String, CodingKey {
+        case kind
+        case baseURL = "base_url"
+        case model
+        case apiKey = "api_key"
+    }
+}
+
+struct LlmKeyResponse: Decodable {
+    var hasKey: Bool?
+    var kind: String?
+    var baseURL: String?
+    var model: String?
+    var apiKey: String?
+
+    enum CodingKeys: String, CodingKey {
+        case hasKey = "has_key"
+        case kind
+        case baseURL = "base_url"
+        case model
+        case apiKey = "api_key"
+    }
 }

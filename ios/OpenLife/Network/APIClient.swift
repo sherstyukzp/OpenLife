@@ -81,6 +81,14 @@ struct APIClient: Sendable {
         try await get(baseURL + "/v1/ai/config", token: token)
     }
 
+    func llmKey(baseURL: String, token: String) async throws -> LlmKeyResponse {
+        try await get(baseURL + "/v1/ai/key", token: token)
+    }
+
+    func putLlmKey(baseURL: String, token: String, body: LlmKeyRequest) async throws -> LlmKeyResponse {
+        try await send(baseURL + "/v1/ai/key", method: "PUT", body: body, token: token)
+    }
+
     func firstReachableHost(_ candidates: [String]) async -> String? {
         for url in candidates {
             if await health(baseURL: url) { return url }

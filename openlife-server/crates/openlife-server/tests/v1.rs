@@ -259,6 +259,31 @@ async fn post(
     (res.status(), json_body(res).await)
 }
 
+async fn put(
+    app: &axum::Router,
+    uri: &str,
+    token: Option<&str>,
+    body: Value,
+) -> (StatusCode, Value) {
+    let mut builder = axum::http::Request::builder()
+        .method("PUT")
+        .uri(uri)
+        .header("content-type", "application/json");
+    if let Some(token) = token {
+        builder = builder.header("authorization", format!("Bearer {token}"));
+    }
+    let res = app
+        .clone()
+        .oneshot(
+            builder
+                .body(axum::body::Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    (res.status(), json_body(res).await)
+}
+
 async fn get_auth(app: &axum::Router, uri: &str, token: &str) -> (StatusCode, Value) {
     let res = app
         .clone()
@@ -350,6 +375,77 @@ async fn second_user_registers_without_invite_and_shares_endpoints() {
     let (status, me) = get_auth(&app, "/v1/users/me", second).await;
     assert_eq!(status, 200);
     assert_eq!(me["email"], "second@home.local");
+}
+
+#[tokio::test]
+async fn llm_key_roundtrip_and_no_server_inference() {
+    let app = app().await;
+    let (status, tokens) = post(
+        &app,
+        "/v1/auth/register",
+        None,
+        json!({"email":"ai@home.local","password":"secret1"}),
+    )
+    .await;
+    assert_eq!(status, 200, "{tokens:?}");
+    let access = tokens["access_token"].as_str().unwrap();
+
+    let (status, completions) = post(
+        &app,
+        "/v1/chat/completions",
+        Some(access),
+        json!({"messages":[{"role":"user","content":"hi"}]}),
+    )
+    .await;
+    assert_eq!(status, 501, "{completions:?}");
+    assert_eq!(completions["error"]["code"], "not_implemented");
+
+    let (status, config) = get_auth(&app, "/v1/ai/config", access).await;
+    assert_eq!(status, 200, "{config:?}");
+    assert_eq!(config["enabled"], false);
+    assert_eq!(config["inference"], "client");
+    assert_eq!(config["stores_key"], true);
+
+    let (status, empty) = get_auth(&app, "/v1/ai/key", access).await;
+    assert_eq!(status, 200, "{empty:?}");
+    assert_eq!(empty["has_key"], false);
+
+    let (status, stored) = put(
+        &app,
+        "/v1/ai/key",
+        Some(access),
+        json!({
+            "kind": "openai",
+            "base_url": "https://api.openai.com/v1",
+            "model": "gpt-4o-mini",
+            "api_key": "sk-test-not-a-real-key"
+        }),
+    )
+    .await;
+    assert_eq!(status, 200, "{stored:?}");
+    assert_eq!(stored["has_key"], true);
+    assert_eq!(stored["api_key"], "sk-test-not-a-real-key");
+    assert_eq!(stored["kind"], "openai");
+
+    let (status, fetched) = get_auth(&app, "/v1/ai/key", access).await;
+    assert_eq!(status, 200);
+    assert_eq!(fetched["api_key"], "sk-test-not-a-real-key");
+
+    let res = app
+        .clone()
+        .oneshot(
+            axum::http::Request::builder()
+                .method("DELETE")
+                .uri("/v1/ai/key")
+                .header("authorization", format!("Bearer {access}"))
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+    let cleared = json_body(res).await;
+    assert_eq!(cleared["has_key"], false);
 }
 
 #[tokio::test]

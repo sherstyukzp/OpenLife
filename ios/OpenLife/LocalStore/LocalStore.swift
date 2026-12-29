@@ -417,6 +417,14 @@ final class LocalStore {
                 is_inbox INTEGER NOT NULL DEFAULT 0,
                 sort_order INTEGER NOT NULL DEFAULT 0
             );
+            CREATE TABLE IF NOT EXISTS messages (
+                client_id TEXT PRIMARY KEY NOT NULL,
+                channel_client_id TEXT NOT NULL,
+                role TEXT NOT NULL,
+                content TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS messages_channel ON messages (channel_client_id, created_at);
             """
         )
     }
@@ -426,6 +434,7 @@ enum StoreError: Error, LocalizedError, Equatable {
     case emptyTitle
     case emptyChannelName
     case emptyFolderName
+    case emptyMessage
     case cannotEditInbox
     case cannotDeleteInbox
     case channelMissing
@@ -438,6 +447,8 @@ enum StoreError: Error, LocalizedError, Equatable {
             return "Назва каналу порожня"
         case .emptyFolderName:
             return "Назва теки порожня"
+        case .emptyMessage:
+            return "Повідомлення порожнє"
         case .cannotEditInbox:
             return "Канал «Усе» не можна змінити"
         case .cannotDeleteInbox:

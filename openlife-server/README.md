@@ -27,7 +27,7 @@ Listens on `0.0.0.0:8787`. Data: `./data/openlife.sqlite3`. Backup copies go to 
 
 iOS App Transport Security: allow HTTP for `openlife.local` or put TLS in front.
 
-Chat (`POST /v1/chat/completions`) and speech (`POST /v1/speech`) return 501 in v1. HTTP MCP `POST /v1/mcp` is a 501 placeholder; use stdio.
+The server does **not** run an LLM. `POST /v1/chat/completions` and `POST /v1/speech` return 501. `GET /v1/ai/config` says inference is on the client. `GET`/`PUT`/`DELETE /v1/ai/key` stores an optional provider API key for phones to fetch. HTTP MCP `POST /v1/mcp` is a 501 placeholder; use stdio.
 
 ## systemd (default on Ubuntu mini-PC)
 

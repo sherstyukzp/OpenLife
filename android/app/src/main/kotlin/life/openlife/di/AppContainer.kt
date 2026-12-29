@@ -4,8 +4,11 @@ import android.content.Context
 import androidx.room.Room
 import life.openlife.data.local.OpenLifeDatabase
 import life.openlife.data.remote.OpenLifeClient
+import life.openlife.data.chat.ChatEngine
+import life.openlife.data.chat.ChatProvider
 import life.openlife.data.repo.ChannelRepository
 import life.openlife.data.repo.HostProbe
+import life.openlife.data.repo.MessageRepository
 import life.openlife.data.repo.NsdDiscovery
 import life.openlife.data.repo.SyncEngine
 import life.openlife.data.repo.TaskRepository
@@ -48,6 +51,14 @@ class AppContainer(context: Context) {
     val channelRepository: ChannelRepository = ChannelRepository(
         folderDao = db.channelFolderDao(),
         channelDao = db.channelDao(),
+        messageDao = db.chatMessageDao(),
+    )
+
+    val messageRepository: MessageRepository = MessageRepository(db.chatMessageDao())
+
+    val chatEngine: ChatEngine = ChatEngine(
+        provider = ChatProvider(http, json),
+        client = client,
     )
 
     val syncEngine: SyncEngine = SyncEngine(

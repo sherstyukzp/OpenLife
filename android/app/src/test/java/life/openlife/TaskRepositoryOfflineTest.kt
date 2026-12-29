@@ -10,6 +10,8 @@ import life.openlife.data.local.MutationDao
 import life.openlife.data.local.PendingMutationEntity
 import life.openlife.data.local.TaskDao
 import life.openlife.data.local.TaskEntity
+import life.openlife.data.chat.ChatAction
+import life.openlife.data.chat.ChatIntent
 import life.openlife.data.repo.TaskRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -29,6 +31,19 @@ class TaskRepositoryOfflineTest {
         assertEquals(1L, listed.single().version)
         assertEquals(0L, listed.single().baseVersion)
         assertEquals(1, mutations.listPending().size)
+        assertEquals("task", mutations.listPending().single().entityType)
+    }
+
+    @Test
+    fun chatIntentCreateTaskQueuesPendingMutation() = runTest {
+        val tasks = FakeTaskDao()
+        val mutations = FakeMutationDao()
+        val repo = TaskRepository(tasks, mutations, Json { encodeDefaults = true })
+        val action = ChatIntent.parse("Купити молоко") as ChatAction.CreateTask
+        repo.createTask(action.title)
+        val listed = repo.listActive()
+        assertEquals("Купити молоко", listed.single().title)
+        assertTrue(listed.single().pending)
         assertEquals("task", mutations.listPending().single().entityType)
     }
 }

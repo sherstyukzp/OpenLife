@@ -126,6 +126,36 @@ final class LocalStoreTests: XCTestCase {
         XCTAssertEqual(store.inbox?.name, "Усе")
     }
 
+    func testMessagesBelongToTheChannelTheyWereWrittenIn() throws {
+        let store = try LocalStore.inMemory()
+        try store.seedDemoWorkspace()
+        let inbox = store.inbox!.clientId
+        let channel = store.channels.first { !$0.isInbox }!.clientId
+        _ = try store.appendMessage(channelClientId: inbox, role: .user, content: "у все")
+        _ = try store.appendMessage(channelClientId: inbox, role: .assistant, content: "ок")
+        _ = try store.appendMessage(channelClientId: channel, role: .user, content: "у каналі")
+        XCTAssertEqual(try store.messages(in: inbox).map(\.content), ["у все", "ок"])
+        XCTAssertEqual(try store.messages(in: channel).map(\.content), ["у каналі"])
+        try store.deleteChannel(clientId: channel)
+        XCTAssertTrue(try store.messages(in: channel).isEmpty)
+    }
+
+    func testChatStubCreatesPendingTask() throws {
+        let store = try LocalStore.inMemory()
+        let inbox = store.inbox!.clientId
+        _ = try store.appendMessage(channelClientId: inbox, role: .user, content: "Купити молоко")
+        let result = ChatIntent.stub(userText: "Купити молоко", tasks: [])
+        if case .createTask(let title) = result.actions.first {
+            _ = try store.createTask(title: title)
+        } else {
+            XCTFail("expected create_task")
+        }
+        _ = try store.appendMessage(channelClientId: inbox, role: .assistant, content: result.reply)
+        XCTAssertEqual(store.tasks.first?.title, "Купити молоко")
+        XCTAssertEqual(store.tasks.first?.syncStatus, .pending)
+        XCTAssertEqual(try store.messages(in: inbox).map(\.role), [.user, .assistant])
+    }
+
     func testAcceptedMutationClearsPendingBadge() throws {
         let store = try LocalStore.inMemory()
         _ = try store.createTask(title: "Inbox")
@@ -171,6 +201,52 @@ final class LLMPickerTests: XCTestCase {
 
     func testMcpIsNotAnInferenceMode() {
         XCTAssertEqual(InferenceMode.allCases.map(\.rawValue), ["onDevice", "lanSidecar", "ownProvider"])
+    }
+}
+
+final class ChatIntentTests: XCTestCase {
+    func testBuyMilkCreatesTaskViaStub() {
+        let result = ChatIntent.stub(userText: "Купити молоко", tasks: [])
+        XCTAssertEqual(result.actions, [.createTask("Купити молоко")])
+        XCTAssertTrue(result.usedStub)
+        XCTAssertTrue(result.reply.contains("Створив задачу «Купити молоко»"))
+        XCTAssertTrue(result.reply.contains("сервер OpenLife інференс не запускає"))
+    }
+
+    func testTaskPrefixCreatesTask() {
+        XCTAssertEqual(ChatIntent.parse("задача: Помити авто"), .createTask("Помити авто"))
+    }
+
+    func testOnDeviceEngineUsesStubAndCreatesNoNetwork() async {
+        let engine = ChatEngine()
+        let result = await engine.complete(
+            userText: "Купити молоко",
+            history: [],
+            tasks: [],
+            llm: LLMRuntimeSnapshot(
+                mode: .onDevice,
+                ownKind: .openrouter,
+                baseURL: "",
+                model: "",
+                hasKey: false,
+                localKey: nil
+            ),
+            host: nil,
+            token: nil
+        )
+        XCTAssertTrue(result.usedStub)
+        XCTAssertEqual(result.actions, [.createTask("Купити молоко")])
+    }
+
+    func testListAndComplete() {
+        let tasks = [
+            ChatTaskRef(clientId: "1", title: "Купити молоко", completed: false),
+            ChatTaskRef(clientId: "2", title: "Пошта", completed: true),
+        ]
+        XCTAssertEqual(ChatIntent.parse("задачі"), .listTasks)
+        let done = ChatIntent.stub(userText: "заверши задачу молоко", tasks: tasks)
+        XCTAssertEqual(done.actions, [.completeTask("молоко")])
+        XCTAssertTrue(done.reply.contains("Купити молоко"))
     }
 }
 
