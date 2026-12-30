@@ -33,6 +33,11 @@ struct DeveloperReport: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+struct DeveloperExportBundle: Codable, Equatable, Sendable {
+    var reports: [DeveloperReport]
+    var diagnostics: [String]
+}
+
 /// TacticMap-style developer feedback after on-device inference turns.
 @MainActor
 @Observable
@@ -142,6 +147,20 @@ final class DeveloperModeStore {
         reports = []
         isLoaded = true
         if let reportsURL { try? FileManager.default.removeItem(at: reportsURL) }
+    }
+
+    func exportBundle() -> DeveloperExportBundle {
+        DeveloperExportBundle(
+            reports: reports,
+            diagnostics: OpenLifeDiagnostics.lines.reversed()
+        )
+    }
+
+    static func jsonExport(_ bundle: DeveloperExportBundle) -> Data {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        return (try? encoder.encode(bundle)) ?? Data()
     }
 
     func load() {

@@ -35,8 +35,7 @@ final class ModelStore {
     private let download: FileDownload
 
     init(
-        root: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("OpenLife/Models", isDirectory: true),
+        root: URL = ModelStorePaths.modelsRoot,
         list: ((String, String) async throws -> ModelCatalog)? = nil,
         download: FileDownload? = nil
     ) {
@@ -60,8 +59,10 @@ final class ModelStore {
         do {
             let catalog = try await list(baseURL, token)
             remoteReleases = catalog.models
+            logCatalog(catalog, baseURL: baseURL, token: token)
         } catch {
             remoteReleases = []
+            OpenLifeDiagnostics.record(.models, "catalog fetch failed: \(error.localizedDescription)")
         }
     }
 
@@ -111,19 +112,33 @@ final class ModelStore {
         downloadProgress[rowID] = 0
         defer { self.downloadProgress[rowID] = nil }
         do {
+            OpenLifeDiagnostics.record(
+                .models,
+                "download start kind=\(release.kind) version=\(release.version) level=\(release.level ?? 1) "
+                    + "files=\(release.files.map(\.name).joined(separator: ","))"
+            )
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-            try await install(release, baseURL: baseURL, token: token) { fraction in
+            let folder = try await install(release, baseURL: baseURL, token: token) { fraction in
                 self.downloadProgress[rowID] = fraction
             }
             if release.kind == "command" {
                 pruneOtherVersions(kind: release.kind, keeping: release.version)
+                logInstalledPackValidation(version: release.version, folder: folder)
             }
             installed = Self.loadInstalled(root: root)
             await NluEngine.shared.invalidate()
             await NluEngine.shared.refreshRuntime()
+            OpenLifeDiagnostics.record(
+                .models,
+                "download ok kind=\(release.kind) version=\(release.version) path=\(folder.path)"
+            )
             lastMessage = nil
         } catch {
             lastMessage = error.localizedDescription
+            OpenLifeDiagnostics.record(
+                .models,
+                "download failed kind=\(release.kind) version=\(release.version): \(error.localizedDescription)"
+            )
         }
     }
 
@@ -178,10 +193,16 @@ final class ModelStore {
                     : "Моделі вже актуальні"
                 return
             }
+            logCatalog(catalog, baseURL: baseURL, token: token)
             for release in pending {
-                try await install(release, baseURL: baseURL, token: token, progress: nil)
+                OpenLifeDiagnostics.record(
+                    .models,
+                    "pull install kind=\(release.kind) version=\(release.version)"
+                )
+                let folder = try await install(release, baseURL: baseURL, token: token, progress: nil)
                 if release.kind == "command" {
                     pruneOtherVersions(kind: release.kind, keeping: release.version)
+                    logInstalledPackValidation(version: release.version, folder: folder)
                 }
             }
             installed = Self.loadInstalled(root: root)
@@ -216,7 +237,7 @@ final class ModelStore {
         baseURL: String,
         token: String,
         progress: (@MainActor (Double) -> Void)?
-    ) async throws {
+    ) async throws -> URL {
         let staging = root.appendingPathComponent("download-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: staging) }
@@ -261,6 +282,42 @@ final class ModelStore {
         values.isExcludedFromBackup = true
         var excluded = folder
         try? excluded.setResourceValues(values)
+        return folder
+    }
+
+    private func logCatalog(_ catalog: ModelCatalog, baseURL: String, token: String) {
+        let commands = catalog.models.filter { $0.kind == "command" }
+        let byLevel = Dictionary(grouping: commands.filter(\.latest)) { $0.level ?? 1 }
+        for level in byLevel.keys.sorted() {
+            let versions = byLevel[level]?.map(\.version).joined(separator: ", ") ?? ""
+            OpenLifeDiagnostics.record(
+                .models,
+                "catalog \(baseURL) command level=\(level) latest=[\(versions)]"
+            )
+        }
+        OpenLifeDiagnostics.record(
+            .models,
+            "catalog total models=\(catalog.models.count) token=\(OpenLifeDiagnostics.redactToken(token))"
+        )
+    }
+
+    private func logInstalledPackValidation(version: String, folder: URL) {
+        let failures = CommandPackLocator.validationFailures(directory: folder)
+        if failures.isEmpty {
+            OpenLifeDiagnostics.record(
+                .models,
+                "pack validation ok version=\(version) format=7 app=openlife"
+            )
+        } else {
+            OpenLifeDiagnostics.record(
+                .models,
+                "pack validation FAILED version=\(version): \(failures.joined(separator: ", "))"
+            )
+        }
+        let audit = CommandPackLocator.auditCommandPacks(root: root)
+        if let summary = CommandPackLocator.auditSummary(audit) {
+            OpenLifeDiagnostics.record(.models, "resolve local pack: \(summary)")
+        }
     }
 
     private static func loadInstalled(root: URL) -> [InstalledModel] {
