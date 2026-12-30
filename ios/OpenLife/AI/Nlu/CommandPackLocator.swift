@@ -31,9 +31,12 @@ enum CommandPackLocator {
         ) else {
             return nil
         }
-        let packs = versions
-            .filter(\.hasDirectoryPath)
-            .compactMap { load(directory: $0) }
+        let packs = versions.compactMap { url -> CommandPack? in
+            let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+                || url.hasDirectoryPath
+            guard isDir else { return nil }
+            return load(directory: url)
+        }
         return packs.sorted(by: { $0.version < $1.version }).last
     }
 

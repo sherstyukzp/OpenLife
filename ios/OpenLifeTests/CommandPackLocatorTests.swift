@@ -30,7 +30,8 @@ final class CommandPackLocatorTests: XCTestCase {
     func testRejectsNonFormat7() throws {
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("ol-pack-\(UUID().uuidString)", isDirectory: true)
-        let ver = tmp.appendingPathComponent("command/v1", isDirectory: true)
+        let commandRoot = tmp.appendingPathComponent("command", isDirectory: true)
+        let ver = commandRoot.appendingPathComponent("v1", isDirectory: true)
         try FileManager.default.createDirectory(at: ver, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
 
