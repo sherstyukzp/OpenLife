@@ -102,11 +102,11 @@ final class ModelStore {
         }
         let rowID = release.rowID
         downloadProgress[rowID] = 0
-        defer { downloadProgress[rowID] = nil }
+        defer { self.downloadProgress[rowID] = nil }
         do {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             try await install(release, baseURL: baseURL, token: token) { fraction in
-                downloadProgress[rowID] = fraction
+                self.downloadProgress[rowID] = fraction
             }
             if release.kind == "command" {
                 pruneOtherVersions(kind: release.kind, keeping: release.version)
