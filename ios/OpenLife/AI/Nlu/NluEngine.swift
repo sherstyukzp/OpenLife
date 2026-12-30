@@ -20,6 +20,8 @@ final class NluEngine {
 
     private let modelsRoot: URL
     private var loadedVersion: String?
+    private(set) var isModelLoaded = false
+    private(set) var lastLoadError: String?
 
 #if OPENLIFE_NLU_ORT
     private var env: ORTEnv?
@@ -34,11 +36,29 @@ final class NluEngine {
 
     func invalidate() {
         loadedVersion = nil
+        isModelLoaded = false
+        lastLoadError = nil
 #if OPENLIFE_NLU_ORT
         session = nil
         tokenizer = nil
         env = nil
         labels = nil
+#endif
+    }
+
+    /// User-facing hint for Settings → Моделі.
+    var runtimeStatus: String {
+#if OPENLIFE_NLU_ORT
+        guard CommandPackLocator.findLatest(root: modelsRoot) != nil else {
+            return "Завантажте command-пак з сервера"
+        }
+        if isModelLoaded, let loadedVersion {
+            return "Готово (\(loadedVersion))"
+        }
+        if let lastLoadError { return lastLoadError }
+        return "Не вдалося відкрити ONNX"
+#else
+        return "Збірка без ONNX (потрібен OPENLIFE_NLU_ORT)"
 #endif
     }
 
@@ -124,24 +144,44 @@ final class NluEngine {
 
     @discardableResult
     private func loadIfNeeded() -> Bool {
-        guard let pack = CommandPackLocator.findLatest(root: modelsRoot) else { return false }
-        if pack.version == loadedVersion { return true }
+        guard let pack = CommandPackLocator.findLatest(root: modelsRoot) else {
+            loadedVersion = nil
+            isModelLoaded = false
+            lastLoadError = "Немає встановленого command-паку"
+            return false
+        }
+        if pack.version == loadedVersion, isModelLoaded {
+#if OPENLIFE_NLU_ORT
+            return session != nil && tokenizer != nil
+#else
+            return false
+#endif
+        }
         invalidate()
-        loadedVersion = pack.version
 #if OPENLIFE_NLU_ORT
         do {
             env = try ORTEnv(loggingLevel: .warning)
-            guard let env else { return false }
+            guard let env else {
+                lastLoadError = "ORTEnv недоступний"
+                return false
+            }
             let modelPath = pack.directory.appendingPathComponent(CommandPackLocator.modelFile).path
             session = try ORTSession(env: env, modelPath: modelPath, sessionOptions: nil)
             tokenizer = try Tokenizer.from(modelFolder: pack.directory)
             labels = pack.labels
+            loadedVersion = pack.version
+            isModelLoaded = true
+            lastLoadError = nil
             return true
         } catch {
+            lastLoadError = error.localizedDescription
+            isModelLoaded = false
+            loadedVersion = nil
             return false
         }
 #else
-        return true
+        lastLoadError = "Збірка без ONNX (додайте SPM і OPENLIFE_NLU_ORT)"
+        return false
 #endif
     }
 }

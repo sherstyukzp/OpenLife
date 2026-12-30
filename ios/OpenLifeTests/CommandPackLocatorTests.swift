@@ -1,0 +1,44 @@
+import XCTest
+@testable import OpenLife
+
+final class CommandPackLocatorTests: XCTestCase {
+    func testFindLatestFormat7Pack() throws {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ol-pack-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let older = tmp.appendingPathComponent("command/2026.01.01", isDirectory: true)
+        let newer = tmp.appendingPathComponent("command/2026.12.30", isDirectory: true)
+        try FileManager.default.createDirectory(at: older, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: newer, withIntermediateDirectories: true)
+
+        for dir in [older, newer] {
+            try Data([0x01]).write(to: dir.appendingPathComponent(CommandPackLocator.modelFile))
+            try #"{"intents":["goal_create"],"tags":["O","B-NAME"]}"#.data(using: .utf8)!
+                .write(to: dir.appendingPathComponent(CommandPackLocator.labelsFile))
+            try #"{"format":7}"#.data(using: .utf8)!
+                .write(to: dir.appendingPathComponent(CommandPackLocator.lineageFile))
+        }
+
+        let pack = CommandPackLocator.findLatest(root: tmp)
+        XCTAssertEqual(pack?.version, "2026.12.30")
+        XCTAssertEqual(pack?.format, 7)
+    }
+
+    func testRejectsNonFormat7() throws {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ol-pack-\(UUID().uuidString)", isDirectory: true)
+        let ver = tmp.appendingPathComponent("command/v1", isDirectory: true)
+        try FileManager.default.createDirectory(at: ver, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        try Data([0x01]).write(to: ver.appendingPathComponent(CommandPackLocator.modelFile))
+        try #"{"intents":[],"tags":[]}"#.data(using: .utf8)!
+            .write(to: ver.appendingPathComponent(CommandPackLocator.labelsFile))
+        try #"{"format":6}"#.data(using: .utf8)!
+            .write(to: ver.appendingPathComponent(CommandPackLocator.lineageFile))
+
+        XCTAssertNil(CommandPackLocator.findLatest(root: tmp))
+    }
+}

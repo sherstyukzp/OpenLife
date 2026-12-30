@@ -26,6 +26,7 @@ struct SettingsView: View {
                 }
             }
             .task {
+                models.reloadInstalled()
                 await sync.probe(session: session)
                 await llm.refreshLanConfig(baseURL: sync.lastHost, token: session.accessToken)
             }
@@ -80,6 +81,11 @@ struct SettingsView: View {
             }
             .disabled(models.isPulling)
             .accessibilityIdentifier("refreshModels")
+            LabeledContent("Command NLU") {
+                Text(NluEngine.shared.runtimeStatus)
+                    .font(.caption)
+                    .multilineTextAlignment(.trailing)
+            }
         }
     }
 

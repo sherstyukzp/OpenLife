@@ -38,6 +38,10 @@ final class ModelStore {
         installed = Self.loadInstalled(root: root)
     }
 
+    func reloadInstalled() {
+        installed = Self.loadInstalled(root: root)
+    }
+
     /// Releases the client should fetch: latest on the server, missing or hash-mismatched locally.
     static func jobs(remote: [ModelRelease], installed: [InstalledModel]) -> [ModelRelease] {
         remote.filter(\.latest).filter { release in
@@ -106,10 +110,9 @@ final class ModelStore {
             .appendingPathComponent(release.version, isDirectory: true)
         try FileManager.default.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
         if FileManager.default.fileExists(atPath: folder.path) {
-            _ = try FileManager.default.replaceItemAt(folder, withItemAt: staging)
-        } else {
-            try FileManager.default.moveItem(at: staging, to: folder)
+            try FileManager.default.removeItem(at: folder)
         }
+        try FileManager.default.moveItem(at: staging, to: folder)
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         var excluded = folder
