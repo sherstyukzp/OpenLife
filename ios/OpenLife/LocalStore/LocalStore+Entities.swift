@@ -18,6 +18,12 @@ extension LocalStore {
                 extra: payloadMap(row.payloadJSON)
             )
         })
+        items.append(contentsOf: folders.map { folder in
+            ChatNamedItem(entity: .folder, clientId: folder.clientId, name: folder.name, extra: [:])
+        })
+        items.append(contentsOf: channels.filter { !$0.isInbox }.map { channel in
+            ChatNamedItem(entity: .channel, clientId: channel.clientId, name: channel.name, extra: [:])
+        })
         return ChatCatalog(items: items)
     }
 
@@ -152,6 +158,11 @@ extension LocalStore {
             _ = try insertLife(.category, name: name, fields: fields)
         case .transaction:
             try createTransaction(name: name, fields: action.fields)
+        case .folder:
+            _ = try createFolder(name: name)
+        case .channel:
+            let parentId = folderId(from: action.fields["query"] ?? action.fields["folder"])
+            _ = try createChannel(name: name, folderClientId: parentId)
         }
     }
 
@@ -163,6 +174,20 @@ extension LocalStore {
         case .task:
             guard let match = ChatIntent.match(query, in: chatCatalog().of(.task), preferOpen: false) else { return }
             try updateTaskTitle(clientId: match.clientId, title: newName)
+        case .folder:
+            guard let match = ChatIntent.match(query, in: chatCatalog().of(.folder), preferOpen: false) else { return }
+            try renameFolder(clientId: match.clientId, name: newName)
+        case .channel:
+            guard let match = ChatIntent.match(query, in: chatCatalog().of(.channel), preferOpen: false) else { return }
+            guard let existing = channel(clientId: match.clientId) else { return }
+            _ = try updateChannel(
+                clientId: existing.clientId,
+                name: newName,
+                summary: existing.summary,
+                folderClientId: existing.folderClientId,
+                tint: existing.tint,
+                symbol: existing.symbol
+            )
         default:
             guard let match = ChatIntent.match(query, in: chatCatalog().of(action.entity), preferOpen: false) else { return }
             try updateLifeName(clientId: match.clientId, name: newName)
@@ -174,6 +199,14 @@ extension LocalStore {
         case .task:
             if let match = ChatIntent.match(action.name, in: chatCatalog().of(.task), preferOpen: false) {
                 try deleteTask(clientId: match.clientId)
+            }
+        case .folder:
+            if let match = ChatIntent.match(action.name, in: chatCatalog().of(.folder), preferOpen: false) {
+                try deleteFolder(clientId: match.clientId)
+            }
+        case .channel:
+            if let match = ChatIntent.match(action.name, in: chatCatalog().of(.channel), preferOpen: false) {
+                try deleteChannel(clientId: match.clientId)
             }
         default:
             if let match = ChatIntent.match(action.name, in: chatCatalog().of(action.entity), preferOpen: false) {
@@ -401,7 +434,7 @@ extension LocalStore {
             map["budget_book_id"] = fields["budget_book_id"] ?? ""
             map["category_id"] = fields["category_id"] ?? ""
             map["amount_limit"] = fields["amount_limit"] ?? fields["amount"] ?? "0"
-            map["period_type"] = fields["period_type"] ?? "month"
+            map["period_type"] = fields["period_type"] ?? "monthly"
             map["start_date"] = fields["start_date"] ?? String(TimeStamp.now().prefix(10))
         case .book:
             map["name"] = name
@@ -409,6 +442,8 @@ extension LocalStore {
         case .goal, .project, .habit:
             map["name"] = name
             if let notes = fields["notes"] { map["notes"] = notes }
+        case .folder, .channel:
+            map["name"] = name
         }
         for (key, value) in fields where map[key] == nil {
             map[key] = value
@@ -453,11 +488,23 @@ extension LocalStore {
         }
         return raw
     }
+
+    private func folderId(from query: String?) -> String? {
+        let needle = query?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !needle.isEmpty else { return nil }
+        return ChatIntent.match(needle, in: chatCatalog().of(.folder), preferOpen: false)?.clientId
+    }
 }
 
 extension ChatEntityKind {
     static func fromSyncType(_ raw: String) -> ChatEntityKind? {
         if raw == "budget_book" { return .book }
-        return ChatEntityKind(rawValue: raw)
+        guard let kind = ChatEntityKind(rawValue: raw) else { return nil }
+        switch kind {
+        case .folder, .channel, .task:
+            return nil
+        case .goal, .project, .habit, .note, .book, .account, .category, .transaction, .budget:
+            return kind
+        }
     }
 }

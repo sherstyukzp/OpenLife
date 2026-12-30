@@ -15,6 +15,7 @@ pub struct MappedAction {
 /// Aliases: `habit_log`, `income_create`, `expense_create`.
 /// Shared confirm intents and `other` produce no actions.
 /// Tags / people are not REST resources on this server — unmapped.
+/// Folders / channels persist through delta-sync (no REST CRUD).
 pub fn map_intent_to_actions(result: &NluResult) -> Vec<MappedAction> {
     let (intent, extra_type) = normalize_intent(&result.intent);
     if is_noop(&intent) {
@@ -141,6 +142,8 @@ fn entity_kind(entity: &str) -> Option<&'static str> {
         "category" => Some("category"),
         "transaction" => Some("transaction"),
         "budget" => Some("budget"),
+        "folder" => Some("folder"),
+        "channel" => Some("channel"),
         "tag" | "tags" | "person" | "people" => None,
         _ => None,
     }
@@ -266,8 +269,26 @@ mod tests {
             ("category_list", "list_categories"),
             ("category_delete", "delete_category"),
             ("transaction_list", "list_transactions"),
+            ("book_update", "update_book"),
+            ("book_delete", "delete_book"),
+            ("account_update", "update_account"),
+            ("account_delete", "delete_account"),
+            ("category_update", "update_category"),
+            ("transaction_create", "create_transaction"),
+            ("transaction_update", "update_transaction"),
+            ("transaction_delete", "delete_transaction"),
             ("budget_create", "create_budget"),
             ("budget_list", "list_budgets"),
+            ("budget_update", "update_budget"),
+            ("budget_delete", "delete_budget"),
+            ("folder_create", "create_folder"),
+            ("folder_list", "list_folders"),
+            ("folder_update", "update_folder"),
+            ("folder_delete", "delete_folder"),
+            ("channel_create", "create_channel"),
+            ("channel_list", "list_channels"),
+            ("channel_update", "update_channel"),
+            ("channel_delete", "delete_channel"),
         ];
         for (intent, op) in cases {
             let actions = map_intent_to_actions(&nlu(

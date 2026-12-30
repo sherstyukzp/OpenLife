@@ -25,11 +25,14 @@ enum ChatEntityKind: String, Equatable, Sendable, CaseIterable {
     case category
     case transaction
     case budget
+    case folder
+    case channel
 
     var syncType: String {
         switch self {
         case .book: return "budget_book"
-        default: return rawValue
+        case .task, .goal, .project, .habit, .note, .account, .category, .transaction, .budget, .folder, .channel:
+            return rawValue
         }
     }
 
@@ -45,6 +48,8 @@ enum ChatEntityKind: String, Equatable, Sendable, CaseIterable {
         case .category: return "категорію"
         case .transaction: return "транзакцію"
         case .budget: return "бюджет"
+        case .folder: return "теку"
+        case .channel: return "канал"
         }
     }
 
@@ -60,6 +65,8 @@ enum ChatEntityKind: String, Equatable, Sendable, CaseIterable {
         case .category: return "Категорії"
         case .transaction: return "Транзакції"
         case .budget: return "Бюджети"
+        case .folder: return "Теки"
+        case .channel: return "Канали"
         }
     }
 
@@ -75,6 +82,8 @@ enum ChatEntityKind: String, Equatable, Sendable, CaseIterable {
         case .category: return "Категорій немає."
         case .transaction: return "Транзакцій немає."
         case .budget: return "Бюджетів немає."
+        case .folder: return "Тек немає."
+        case .channel: return "Каналів немає."
         }
     }
 }
@@ -284,6 +293,8 @@ enum ChatIntent {
             "категорії": .category, "list categories": .category,
             "транзакції": .transaction, "list transactions": .transaction,
             "бюджети": .budget, "list budgets": .budget,
+            "теки": .folder, "папки": .folder, "список тек": .folder, "list folders": .folder,
+            "канали": .channel, "список каналів": .channel, "list channels": .channel,
         ]
         return map[lower]
     }
@@ -298,6 +309,8 @@ enum ChatIntent {
         (.category, ["категорія:", "створи категорію", "створити категорію", "додай категорію", "category:"]),
         (.transaction, ["транзакція:", "створи транзакцію", "tx:"]),
         (.budget, ["бюджет:", "створи бюджет", "створити бюджет", "budget:"]),
+        (.folder, ["тека:", "папка:", "створи теку", "створити теку", "додай теку", "folder:"]),
+        (.channel, ["канал:", "створи канал", "створити канал", "додай канал", "channel:"]),
         (.task, ["задача:", "завдання:", "task:", "todo:", "створи задачу", "створити задачу", "додай задачу", "додати задачу"]),
     ]
 
@@ -311,6 +324,8 @@ enum ChatIntent {
         (.category, ["видали категорію", "видалити категорію", "delete category"]),
         (.transaction, ["видали транзакцію", "видалити транзакцію", "delete transaction"]),
         (.budget, ["видали бюджет", "видалити бюджет", "delete budget"]),
+        (.folder, ["видали теку", "видалити теку", "видали папку", "delete folder"]),
+        (.channel, ["видали канал", "видалити канал", "delete channel"]),
         (.task, ["видали задачу", "видалити задачу", "delete task", "delete:"]),
     ]
 
@@ -324,6 +339,8 @@ enum ChatIntent {
         (.category, ["онови категорію", "перейменуй категорію", "update category"]),
         (.transaction, ["онови транзакцію", "update transaction"]),
         (.budget, ["онови бюджет", "перейменуй бюджет", "update budget"]),
+        (.folder, ["онови теку", "перейменуй теку", "перейменуй папку", "update folder"]),
+        (.channel, ["онови канал", "перейменуй канал", "update channel"]),
         (.task, ["онови задачу", "перейменуй задачу", "update task"]),
     ]
 
@@ -490,6 +507,8 @@ enum ChatIntent {
         case "category", "categories": kind = .category
         case "transaction", "transactions": kind = .transaction
         case "budget", "budgets": kind = .budget
+        case "folder", "folders": kind = .folder
+        case "channel", "channels": kind = .channel
         default: kind = nil
         }
         guard let kind else { return nil }

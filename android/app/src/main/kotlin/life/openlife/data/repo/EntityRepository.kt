@@ -275,7 +275,7 @@ class EntityRepository(
                 map["budget_book_id"] = fields["budget_book_id"].orEmpty()
                 map["category_id"] = fields["category_id"].orEmpty()
                 map["amount_limit"] = fields["amount_limit"] ?: fields["amount"] ?: "0"
-                map["period_type"] = fields["period_type"] ?: "month"
+                map["period_type"] = fields["period_type"] ?: "monthly"
                 map["start_date"] = fields["start_date"] ?: Instant.now().toString().take(10)
             }
             else -> map["name"] = name
