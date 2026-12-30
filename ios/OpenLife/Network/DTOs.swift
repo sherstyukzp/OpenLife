@@ -12,12 +12,53 @@ struct MetaResponse: Decodable {
     var pairing: Bool
     var setupRequired: Bool?
     var hasAdmin: Bool?
+    var mcpURL: String?
 
     enum CodingKeys: String, CodingKey {
         case name, version, lan, pairing
         case setupRequired = "setup_required"
         case hasAdmin = "has_admin"
+        case mcpURL = "mcp_url"
     }
+}
+
+struct UserMeResponse: Decodable, Equatable {
+    var id: String
+    var email: String
+    var displayName: String?
+    var role: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, email, role
+        case displayName = "display_name"
+    }
+}
+
+struct ApiKeyListItem: Decodable, Identifiable, Equatable {
+    var id: String
+    var name: String
+    var prefix: String
+    var createdAt: String
+    var revokedAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, prefix
+        case createdAt = "created_at"
+        case revokedAt = "revoked_at"
+    }
+
+    var keyPreview: String { "ol_\(prefix)_…" }
+}
+
+struct ApiKeyCreateRequest: Encodable {
+    var name: String
+}
+
+struct ApiKeyCreatedResponse: Decodable {
+    var id: String
+    var name: String
+    var prefix: String
+    var key: String
 }
 
 struct RegisterRequest: Encodable {

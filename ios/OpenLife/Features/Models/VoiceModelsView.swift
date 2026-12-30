@@ -5,32 +5,42 @@ struct VoiceModelsView: View {
     @Bindable var sync: SyncEngine
     @Bindable private var models = ModelStore.shared
 
+    @State private var showAuthAlert = false
+    @State private var showConnect = false
+
     var body: some View {
         Form {
-            if voiceModels.isEmpty {
-                Text("Голосові моделі ще не завантажені")
+            let releases = models.latestReleases(kind: "voice")
+            if releases.isEmpty {
+                Text(emptyCopy)
                     .foregroundStyle(.secondary)
             } else {
-                Section {
-                    ForEach(voiceModels) { item in
-                        modelRow(item)
+                ForEach(releases, id: \.rowID) { release in
+                    Section {
+                        ModelReleaseRow(
+                            title: release.voiceDisplayTitle,
+                            release: release,
+                            models: models,
+                            installed: models.installed(for: release) != nil,
+                            isActive: false,
+                            onDownload: { attemptDownload(release) },
+                            onDelete: { models.delete(release: release) }
+                        )
                     }
-                    .onDelete(perform: deleteVoiceModels)
+                }
+                .onDelete { indexSet in
+                    for index in indexSet {
+                        models.delete(release: releases[index])
+                    }
                 }
             }
-            if models.updateAvailable(for: "voice") {
-                Label("На сервері є новіша версія", systemImage: "arrow.down.circle.fill")
-                    .font(.footnote)
-                    .foregroundStyle(.orange)
-            }
+
             if let message = models.lastMessage {
                 Text(message).font(.footnote).foregroundStyle(.secondary)
             }
+
             Section {
-                Button(models.isPulling ? "Завантаження…" : "Оновити з сервера") {
-                    Task { await models.pull(baseURL: sync.lastHost, token: session.accessToken) }
-                }
-                .disabled(models.isPulling)
+                Text("Свайп вліво — видалити локальну копію. Завантаження з домашнього сервера після входу.")
             }
         }
         .navigationTitle("Голосові моделі")
@@ -38,31 +48,29 @@ struct VoiceModelsView: View {
         .task {
             await models.refreshRemoteCatalog(baseURL: sync.lastHost, token: session.accessToken)
         }
-    }
-
-    private var voiceModels: [ModelStore.InstalledModel] {
-        models.installed.filter { $0.kind == "voice" }
-    }
-
-    private func modelRow(_ item: ModelStore.InstalledModel) -> some View {
-        LabeledContent {
-            Text(item.kind).font(.caption.monospaced())
-        } label: {
-            HStack(spacing: 6) {
-                Text(item.version)
-                if models.updateAvailable(for: item.kind) {
-                    Image(systemName: "circle.fill")
-                        .font(.system(size: 8))
-                        .foregroundStyle(.orange)
-                        .accessibilityLabel("Доступне оновлення")
-                }
-            }
+        .refreshable {
+            await models.refreshRemoteCatalog(baseURL: sync.lastHost, token: session.accessToken)
+        }
+        .modifier(ModelAuthAlertModifier(isPresented: $showAuthAlert, onSignIn: { showConnect = true }))
+        .sheet(isPresented: $showConnect) {
+            AuthSheetView(session: session, mode: .login, onSuccess: { showConnect = false })
         }
     }
 
-    private func deleteVoiceModels(at offsets: IndexSet) {
-        for index in offsets {
-            models.deleteInstalled(voiceModels[index])
+    private var emptyCopy: String {
+        if session.accessToken == nil {
+            return "Увійдіть, щоб побачити каталог голосових моделей на сервері."
+        }
+        return "Голосових моделей ще немає на сервері або ви ще не завантажили жодної."
+    }
+
+    private func attemptDownload(_ release: ModelRelease) {
+        guard session.accessToken != nil else {
+            showAuthAlert = true
+            return
+        }
+        Task {
+            await models.download(release: release, baseURL: sync.lastHost, token: session.accessToken)
         }
     }
 }
