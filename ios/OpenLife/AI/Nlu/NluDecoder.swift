@@ -31,12 +31,11 @@ enum NluDecoder {
         var end = 0
 
         func flush(_ slot: String) {
-            let utf16 = text.utf16
-            let safeEnd = min(end, utf16.count)
-            guard start < safeEnd, start < utf16.count else { return }
-            let a = utf16.index(utf16.startIndex, offsetBy: start)
-            let b = utf16.index(utf16.startIndex, offsetBy: safeEnd)
-            let value = String(utf16[a..<b]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let safeEnd = min(end, (text as NSString).length)
+            guard start < safeEnd else { return }
+            let value = (text as NSString)
+                .substring(with: NSRange(location: start, length: safeEnd - start))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
             guard !value.isEmpty else { return }
             slots[slot] = value
         }
