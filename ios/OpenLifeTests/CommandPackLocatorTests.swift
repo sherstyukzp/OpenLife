@@ -16,7 +16,7 @@ final class CommandPackLocatorTests: XCTestCase {
 
         for dir in [older, newer] {
             try Data([0x01]).write(to: dir.appendingPathComponent(CommandPackLocator.modelFile))
-            try #"{"intents":["goal_create"],"tags":["O","B-NAME"]}"#.data(using: .utf8)!
+            try #"{"intents":["goal_create"],"tags":["O","B-NAME"],"terms":[]}"#.data(using: .utf8)!
                 .write(to: dir.appendingPathComponent(CommandPackLocator.labelsFile))
             try #"{"format":7}"#.data(using: .utf8)!
                 .write(to: dir.appendingPathComponent(CommandPackLocator.lineageFile))
