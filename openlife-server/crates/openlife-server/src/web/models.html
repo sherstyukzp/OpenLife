@@ -6,100 +6,367 @@
   <title>OpenLife — моделі</title>
   <style>
     :root {
-      --bg: #12150f;
-      --card: #1c2118;
-      --fg: #e7eee2;
-      --muted: #9aa894;
-      --accent: #7cb342;
-      --accent-ink: #12150f;
-      --danger: #ef9a9a;
-      --border: #2d3628;
-      --input: #151910;
+      --bg: #0f1419;
+      --bg-elevated: #161b22;
+      --surface: #1c2128;
+      --surface-hover: #222831;
+      --fg: #e6edf3;
+      --fg-soft: #c9d1d9;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+      --accent-hover: #79b8ff;
+      --accent-ink: #0d1117;
+      --success: #3fb950;
+      --danger: #f85149;
+      --danger-soft: #ff7b72;
+      --border: #30363d;
+      --border-subtle: #21262d;
+      --radius: 10px;
+      --radius-sm: 6px;
+      --shadow: 0 8px 24px rgba(0, 0, 0, .35);
+      --header-h: 3.25rem;
+      --max-w: 52rem;
+      --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+      --mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
     }
     * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
     body {
       margin: 0;
-      font: 16px/1.45 system-ui, sans-serif;
+      font: 16px/1.5 var(--font);
       background: var(--bg);
       color: var(--fg);
+      min-height: 100dvh;
     }
+    a, code { color: var(--accent); }
+    code {
+      font-family: var(--mono);
+      font-size: .88em;
+      background: var(--bg-elevated);
+      padding: .12em .35em;
+      border-radius: 4px;
+    }
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      height: var(--header-h);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0 1.25rem;
+      background: rgba(15, 20, 25, .88);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .site-header[hidden] { display: none; }
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: .5rem;
+      min-width: 0;
+    }
+    .brand strong {
+      font-size: 1rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .brand span {
+      font-size: .8rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .header-actions { flex-shrink: 0; }
     main {
-      max-width: 42rem;
+      max-width: var(--max-w);
       margin: 0 auto;
-      padding: 1.5rem 1rem 3rem;
+      padding: 1.5rem 1.25rem 3.5rem;
     }
-    h1 { font-size: 1.35rem; margin: 0 0 .35rem; }
-    h2 { font-size: 1.05rem; margin: 0 0 .75rem; }
-    p, label { color: var(--muted); }
+  .page-lead {
+      margin: 0 0 1.25rem;
+      color: var(--muted);
+      font-size: .95rem;
+    }
+    h2 {
+      font-size: 1.1rem;
+      font-weight: 600;
+      margin: 0 0 .85rem;
+      letter-spacing: -0.01em;
+    }
     .card {
-      background: var(--card);
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: .75rem;
-      padding: 1rem 1.1rem;
-      margin: 1rem 0;
+      border-radius: var(--radius);
+      padding: 1.15rem 1.25rem;
+      margin-bottom: 1.25rem;
+      box-shadow: var(--shadow);
     }
-    .row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; }
-    label { display: flex; flex-direction: column; gap: .25rem; font-size: .85rem; flex: 1 1 8rem; }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+      gap: .85rem 1rem;
+    }
+    label.field {
+      display: flex;
+      flex-direction: column;
+      gap: .35rem;
+      font-size: .8rem;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      color: var(--muted);
+    }
+    label.field span.label-text { font: inherit; }
+    label.field.full { grid-column: 1 / -1; }
     input, select {
-      background: var(--input);
+      background: var(--bg-elevated);
       color: var(--fg);
       border: 1px solid var(--border);
-      border-radius: .45rem;
-      padding: .5rem .6rem;
+      border-radius: var(--radius-sm);
+      padding: .55rem .65rem;
       font: inherit;
+      font-size: 1rem;
+      text-transform: none;
+      letter-spacing: normal;
+      transition: border-color .15s, box-shadow .15s;
+    }
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(88, 166, 255, .22);
+    }
+    input[type="file"] {
+      padding: .45rem;
+      font-size: .9rem;
+    }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .6rem;
+      margin-top: 1rem;
+      align-items: center;
     }
     button {
       background: var(--accent);
       color: var(--accent-ink);
       border: 0;
-      border-radius: .45rem;
-      padding: .55rem .9rem;
+      border-radius: var(--radius-sm);
+      padding: .6rem 1rem;
       font: inherit;
       font-weight: 600;
+      font-size: .95rem;
       cursor: pointer;
+      transition: background .15s, opacity .15s;
     }
-    button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--border); }
-    button.danger {
+    button:hover:not(:disabled) { background: var(--accent-hover); }
+    button.secondary {
       background: transparent;
-      color: var(--danger);
-      border: 1px solid var(--danger);
-      padding: .25rem .55rem;
-      font-size: .8rem;
+      color: var(--fg-soft);
+      border: 1px solid var(--border);
     }
-    button:disabled { opacity: .55; cursor: wait; }
-    .file-row {
+    button.secondary:hover:not(:disabled) {
+      background: var(--surface-hover);
+      border-color: var(--muted);
+    }
+    button.ghost-danger {
+      background: transparent;
+      color: var(--danger-soft);
+      border: 1px solid transparent;
+      padding: .35rem .55rem;
+      font-size: .78rem;
+      font-weight: 500;
+    }
+    button.ghost-danger:hover:not(:disabled) {
+      background: rgba(248, 81, 73, .12);
+      border-color: rgba(248, 81, 73, .35);
+    }
+    button.danger-outline {
+      background: transparent;
+      color: var(--danger-soft);
+      border: 1px solid rgba(248, 81, 73, .4);
+      padding: .45rem .75rem;
+      font-size: .85rem;
+    }
+    button.danger-outline:hover:not(:disabled) {
+      background: rgba(248, 81, 73, .1);
+    }
+    button:disabled { opacity: .5; cursor: wait; }
+    .status {
+      min-height: 1.4em;
+      margin: .5rem 0 0;
+      font-size: .9rem;
+    }
+    .status.err { color: var(--danger-soft); }
+    .status.ok { color: var(--success); }
+    .hint {
+      font-size: .88rem;
+      color: var(--muted);
+      margin: .65rem 0 0;
+      line-height: 1.45;
+    }
+    .catalog-list {
       display: flex;
-      justify-content: space-between;
-      gap: .5rem;
-      align-items: center;
-      margin: .2rem 0;
+      flex-direction: column;
+      gap: .85rem;
     }
-    .status { min-height: 1.3em; margin: .4rem 0 0; }
-    .status.err { color: var(--danger); }
-    .status.ok { color: var(--accent); }
-    table { width: 100%; border-collapse: collapse; font-size: .92rem; }
-    th, td { text-align: left; padding: .4rem .3rem; border-bottom: 1px solid var(--border); vertical-align: top; }
-    th { color: var(--muted); font-weight: 500; }
-    .empty { color: var(--muted); }
-    .who { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
-    .files { color: var(--fg); }
+    .model-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: .9rem 1rem;
+    }
+    .model-card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: .6rem .75rem;
+      margin-bottom: .65rem;
+    }
+    .model-title {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .45rem .6rem;
+    }
+    .badge {
+      display: inline-block;
+      font-size: .72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .05em;
+      padding: .2em .55em;
+      border-radius: 999px;
+      background: rgba(88, 166, 255, .15);
+      color: var(--accent);
+      border: 1px solid rgba(88, 166, 255, .25);
+    }
+    .badge.voice {
+      background: rgba(63, 185, 80, .12);
+      color: var(--success);
+      border-color: rgba(63, 185, 80, .28);
+    }
+    .version-name {
+      font-family: var(--mono);
+      font-size: .9rem;
+      color: var(--fg-soft);
+      word-break: break-all;
+    }
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .35rem .5rem;
+      margin-bottom: .7rem;
+    }
+    .meta-pill {
+      font-size: .75rem;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--border-subtle);
+      padding: .15em .5em;
+      border-radius: 4px;
+    }
+    .meta-pill.latest {
+      color: var(--success);
+      border-color: rgba(63, 185, 80, .35);
+    }
+    .file-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .45rem;
+    }
+    .file-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: .35rem;
+      max-width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: .25rem .35rem .25rem .75rem;
+      font-size: .82rem;
+    }
+    .file-chip .fname {
+      font-family: var(--mono);
+      font-size: .78rem;
+      color: var(--fg-soft);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 14rem;
+    }
+    .file-chip .fsize {
+      color: var(--muted);
+      font-size: .72rem;
+      flex-shrink: 0;
+    }
+    .empty {
+      color: var(--muted);
+      margin: 0;
+      padding: .5rem 0;
+    }
+    .upload-panel { position: relative; }
+    .progress-wrap {
+      margin-top: 1rem;
+      display: none;
+    }
+    .progress-wrap.active { display: block; }
+    .progress-label {
+      font-size: .85rem;
+      color: var(--fg-soft);
+      margin-bottom: .4rem;
+      min-height: 1.3em;
+    }
+    .progress-track {
+      height: 6px;
+      background: var(--bg-elevated);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border-subtle);
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--success));
+      border-radius: 999px;
+      transition: width .2s ease;
+    }
     #app[hidden], #login[hidden] { display: none; }
-    .hint { font-size: .85rem; }
+    @media (max-width: 480px) {
+      main { padding: 1rem 1rem 3rem; }
+      .site-header { padding: 0 1rem; }
+      .file-chip .fname { max-width: 9rem; }
+      .model-card-head { flex-direction: column; align-items: stretch; }
+    }
   </style>
 </head>
 <body>
+  <header id="site-header" class="site-header" hidden>
+    <div class="brand">
+      <strong>OpenLife</strong>
+      <span id="who" title=""></span>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="secondary" id="logout">Вийти</button>
+    </div>
+  </header>
+
   <main>
-    <h1>OpenLife — моделі</h1>
-    <p class="hint">Залити або видалити command / voice файли на цьому сервері. PUT і DELETE йдуть у <code>/v1/models/…</code>.</p>
+    <h1 style="font-size:1.5rem;font-weight:700;margin:0 0 .35rem;letter-spacing:-0.02em">Моделі на сервері</h1>
+    <p class="page-lead">Завантажте або видаліть command / voice файли. PUT і DELETE йдуть у <code>/v1/models/…</code>.</p>
 
     <section id="login" class="card">
       <h2>Увійти</h2>
       <form id="login-form">
-        <div class="row">
-          <label>Email <input id="email" type="email" autocomplete="username" required></label>
-          <label>Пароль <input id="password" type="password" autocomplete="current-password" required minlength="6"></label>
+        <div class="form-grid">
+          <label class="field">Email <input id="email" type="email" autocomplete="username" required></label>
+          <label class="field">Пароль <input id="password" type="password" autocomplete="current-password" required minlength="6"></label>
         </div>
-        <div class="row" style="margin-top:.75rem">
+        <div class="btn-row">
           <button type="submit">Увійти</button>
           <button type="button" class="secondary" id="register-btn">Створити обліковий запис</button>
         </div>
@@ -108,46 +375,45 @@
     </section>
 
     <section id="app" hidden>
-      <div class="who">
-        <p id="who"></p>
-        <button type="button" class="secondary" id="logout">Вийти</button>
-      </div>
-
-      <section class="card">
-        <h2>Каталог</h2>
+      <section class="card" aria-labelledby="catalog-heading">
+        <h2 id="catalog-heading">Каталог</h2>
         <div id="catalog"><p class="empty">Завантаження…</p></div>
         <p class="status" id="catalog-status"></p>
       </section>
 
-      <section class="card">
-        <h2>Залити файли</h2>
+      <section class="card upload-panel" aria-labelledby="upload-heading">
+        <h2 id="upload-heading">Залити файли</h2>
         <form id="upload-form">
-          <div class="row">
-            <label>Тип
+          <div class="form-grid">
+            <label class="field">Тип
               <select id="kind">
                 <option value="command">command</option>
                 <option value="voice">voice</option>
               </select>
             </label>
-            <label>Версія <input id="version" required placeholder="light_2026.12.24.1829"></label>
-          </div>
-          <div class="row">
-            <label>Формат <input id="format" type="number" min="1" placeholder="7"></label>
-            <label>Рівень <input id="level" type="number" min="1" placeholder="1"></label>
-            <label>Роль
+            <label class="field">Версія <input id="version" required placeholder="light_2026.12.24.1829"></label>
+            <label class="field">Формат <input id="format" type="number" min="1" placeholder="7"></label>
+            <label class="field">Рівень <input id="level" type="number" min="1" placeholder="1"></label>
+            <label class="field">Роль
               <select id="role">
                 <option value="">—</option>
                 <option value="recognition">recognition</option>
                 <option value="synthesis">synthesis</option>
               </select>
             </label>
+            <label class="field full">Файли
+              <input id="files" type="file" multiple required>
+            </label>
           </div>
-          <label style="margin-top:.6rem">Файли
-            <input id="files" type="file" multiple required>
-          </label>
-          <p class="hint">Command: nlu.int8.onnx, tokenizer.json, tokenizer_config.json, labels.json, object_types.json. Voice: zip + роль.</p>
-          <div class="row" style="margin-top:.75rem">
+          <p class="hint">Command: nlu.int8.onnx, tokenizer.json, tokenizer_config.json, labels.json, object_types.json. Voice: zip і роль.</p>
+          <div class="btn-row">
             <button type="submit" id="upload-btn">Залити</button>
+          </div>
+          <div class="progress-wrap" id="progress-wrap" aria-live="polite">
+            <div class="progress-label" id="progress-label"></div>
+            <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100">
+              <div class="progress-fill" id="progress-fill"></div>
+            </div>
           </div>
         </form>
         <p class="status" id="upload-status"></p>
@@ -160,17 +426,47 @@
 
     const loginEl = document.getElementById("login");
     const appEl = document.getElementById("app");
+    const siteHeader = document.getElementById("site-header");
     const whoEl = document.getElementById("who");
     const loginStatus = document.getElementById("login-status");
     const uploadStatus = document.getElementById("upload-status");
     const catalogEl = document.getElementById("catalog");
     const catalogStatus = document.getElementById("catalog-status");
+    const progressWrap = document.getElementById("progress-wrap");
+    const progressLabel = document.getElementById("progress-label");
+    const progressFill = document.getElementById("progress-fill");
+    const progressTrack = progressWrap.querySelector(".progress-track");
 
     function token() { return sessionStorage.getItem(TOKEN_KEY); }
 
     function setStatus(el, msg, ok) {
       el.textContent = msg || "";
       el.className = "status" + (msg ? (ok ? " ok" : " err") : "");
+    }
+
+    function formatBytes(bytes) {
+      const n = Number(bytes);
+      if (!Number.isFinite(n) || n < 0) return String(bytes);
+      if (n === 0) return "0 Б";
+      if (n < 1024) return n + " Б";
+      if (n < 1024 * 1024) return (n / 1024).toFixed(n < 10 * 1024 ? 1 : 0) + " КБ";
+      if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(n < 10 * 1024 * 1024 ? 2 : 1) + " МБ";
+      return (n / (1024 * 1024 * 1024)).toFixed(2) + " ГБ";
+    }
+
+    function setUploadProgress(current, total, fileName) {
+      if (!total) {
+        progressWrap.classList.remove("active");
+        progressFill.style.width = "0%";
+        progressLabel.textContent = "";
+        progressTrack.setAttribute("aria-valuenow", "0");
+        return;
+      }
+      progressWrap.classList.add("active");
+      const pct = Math.round((current / total) * 100);
+      progressFill.style.width = pct + "%";
+      progressTrack.setAttribute("aria-valuenow", String(pct));
+      progressLabel.textContent = "Заливаю " + current + "/" + total + ": " + fileName;
     }
 
     function esc(s) {
@@ -193,7 +489,10 @@
     function showApp() {
       loginEl.hidden = true;
       appEl.hidden = false;
-      whoEl.textContent = sessionStorage.getItem(EMAIL_KEY) || "";
+      siteHeader.hidden = false;
+      const email = sessionStorage.getItem(EMAIL_KEY) || "";
+      whoEl.textContent = email;
+      whoEl.title = email;
       loadCatalog();
     }
 
@@ -201,7 +500,10 @@
       sessionStorage.removeItem(TOKEN_KEY);
       sessionStorage.removeItem(EMAIL_KEY);
       appEl.hidden = true;
+      siteHeader.hidden = true;
       loginEl.hidden = false;
+      whoEl.textContent = "";
+      whoEl.title = "";
     }
 
     async function authPost(path, email, password) {
@@ -264,27 +566,30 @@
         catalogEl.innerHTML = "<p class=\"empty\">На сервері ще немає моделей.</p>";
         return;
       }
-      const rows = models.map((m) => {
-        const files = (m.files || []).map((f) => {
-          return "<div class=\"file-row\"><span>" + esc(f.name) + " (" + f.bytes + " Б)</span>" +
-            "<button type=\"button\" class=\"danger\" data-delete=\"file\" data-kind=\"" +
+      const cards = models.map((m) => {
+        const kindClass = m.kind === "voice" ? " badge voice" : " badge";
+        const chips = (m.files || []).map((f) => {
+          return "<span class=\"file-chip\"><span class=\"fname\">" + esc(f.name) + "</span>" +
+            "<span class=\"fsize\">" + esc(formatBytes(f.bytes)) + "</span>" +
+            "<button type=\"button\" class=\"ghost-danger\" data-delete=\"file\" data-kind=\"" +
             esc(m.kind) + "\" data-version=\"" + esc(m.version) + "\" data-filename=\"" +
-            esc(f.name) + "\">Видалити</button></div>";
+            esc(f.name) + "\" title=\"Видалити файл\">Видалити</button></span>";
         }).join("");
-        const meta = [
-          m.format != null ? "format " + m.format : "",
-          m.level != null ? "level " + m.level : "",
-          m.role ? "role " + m.role : "",
-          m.latest ? "latest" : "",
-        ].filter(Boolean).join(" · ");
-        return "<tr><td>" + esc(m.kind) + "</td><td>" + esc(m.version) + "</td><td>" +
-          esc(meta) + "</td><td class=\"files\">" + files + "</td><td>" +
-          "<button type=\"button\" class=\"danger\" data-delete=\"version\" data-kind=\"" +
+        const metaParts = [];
+        if (m.format != null) metaParts.push("<span class=\"meta-pill\">format " + esc(m.format) + "</span>");
+        if (m.level != null) metaParts.push("<span class=\"meta-pill\">level " + esc(m.level) + "</span>");
+        if (m.role) metaParts.push("<span class=\"meta-pill\">role " + esc(m.role) + "</span>");
+        if (m.latest) metaParts.push("<span class=\"meta-pill latest\">latest</span>");
+        const metaHtml = metaParts.length ? "<div class=\"meta-row\">" + metaParts.join("") + "</div>" : "";
+        return "<article class=\"model-card\"><div class=\"model-card-head\"><div class=\"model-title\">" +
+          "<span class=\"" + kindClass.trim() + "\">" + esc(m.kind) + "</span>" +
+          "<span class=\"version-name\">" + esc(m.version) + "</span></div>" +
+          "<button type=\"button\" class=\"danger-outline\" data-delete=\"version\" data-kind=\"" +
           esc(m.kind) + "\" data-version=\"" + esc(m.version) +
-          "\">Видалити версію</button></td></tr>";
+          "\">Видалити версію</button></div>" + metaHtml +
+          "<div class=\"file-chips\">" + (chips || "<span class=\"empty\">Немає файлів</span>") + "</div></article>";
       }).join("");
-      catalogEl.innerHTML = "<table><thead><tr><th>Тип</th><th>Версія</th><th>Мета</th><th>Файли</th><th></th></tr></thead><tbody>" +
-        rows + "</tbody></table>";
+      catalogEl.innerHTML = "<div class=\"catalog-list\">" + cards + "</div>";
     }
 
     catalogEl.addEventListener("click", async (ev) => {
@@ -338,9 +643,11 @@
       }
       btn.disabled = true;
       setStatus(uploadStatus, "");
+      setUploadProgress(0, files.length, files[0].name);
       try {
         for (let i = 0; i < files.length; i++) {
           const file = files[i];
+          setUploadProgress(i + 1, files.length, file.name);
           setStatus(uploadStatus, "Заливаю " + (i + 1) + "/" + files.length + ": " + file.name, true);
           const headers = { authorization: "Bearer " + token() };
           if (format) headers["x-openlife-format"] = format;
@@ -351,9 +658,11 @@
           const res = await fetch(path, { method: "PUT", headers, body: file });
           if (!res.ok) throw new Error(file.name + ": " + await readError(res));
         }
+        setUploadProgress(0, 0, "");
         setStatus(uploadStatus, "Залито файлів: " + files.length, true);
         await loadCatalog();
       } catch (err) {
+        setUploadProgress(0, 0, "");
         setStatus(uploadStatus, err.message, false);
       } finally {
         btn.disabled = false;
