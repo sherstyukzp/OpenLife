@@ -11,7 +11,7 @@ struct ChannelWorkspaceView: View {
     @State private var draft = ""
     @State private var messages: [LocalMessage] = []
     @State private var sending = false
-    @State private var engine = ChatEngine()
+    @State private var engine = ChatEngine(nlu: NluEngine.shared)
 
     var body: some View {
         NavigationStack {

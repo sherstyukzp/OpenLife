@@ -11,7 +11,8 @@ Open `ios/OpenLife.xcodeproj` in Xcode 16+ (iOS 17). Bundle id `com.ukropsoft.Op
 - **First install.** With no session, the app opens **Підключення**: server address, **Реєстрація** (name, email, password) and **Вхід** (email, password). Register is open; there is no invite code.
 - **Pairing.** Log in, or complete a pairing code on `/v1/auth/pair/complete`. JWT and `device_id` live in Keychain.
 - **Sync.** One engine for LAN (`http://openlife.local:8787`) and Tailscale MagicDNS. Push the mutation queue, then pull. Unreachable host → queue stays, UI stays usable.
-- **LLM picker** (TacticMap contract): **on-device** (default; stub if no weights) / **LAN** (fetch the provider key from `GET /v1/ai/key`) / **own provider**. Inference never runs on OpenLife. MCP is not a picker item.
+- **LLM picker** (TacticMap contract): **on-device** (NLU command pack when synced; else phrase stub) / **LAN** (fetch the provider key from `GET /v1/ai/key`) / **own provider**. LLM inference never runs on OpenLife. **Command NLU** (`nlu.int8.onnx`, format 7) runs on the phone after **Налаштування → Оновити моделі**.
+- **On-device NLU (format 7).** Models land under Application Support `OpenLife/Models/command/<version>/`. Chat in **На пристрої** mode calls `NluEngine` (ONNX + tokenizer). Enable ONNX in Xcode: add SPM packages `onnxruntime-swift-package-manager` + `swift-transformers`, set `OPENLIFE_NLU_ORT=1` in Active Compilation Conditions.
 
 ATS allows HTTP for `openlife.local` and `*.ts.net`, plus local networking. Prefer TLS later.
 

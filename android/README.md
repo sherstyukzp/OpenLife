@@ -10,10 +10,10 @@ Native OpenLife client. **UI writes to local SQLite first.** Sync push/pull runs
 | JWT, `device_id`, host URLs, own-provider LLM key | EncryptedSharedPreferences |
 | Register / login / pairing | `POST /v1/auth/register`, `/token`, `/pair/complete` |
 | Delta sync | `POST /v1/sync/push` then `GET /v1/sync/pull` |
-| LLM picker | On-device stub (default) / LAN stored key / own keys. Inference is never in Axum. |
+| LLM picker | On-device NLU when command pack synced (else phrase stub) / LAN stored key / own keys. LLM inference is never in Axum. |
 | Channels | Top-left menu opens a drawer. Default chat «Усе»; extra channels live in folders. |
 
-**Усе** is a chat with AI, not a task form. Send a message; the on-device stub (or a cloud provider) replies. Entity CRUD happens from that turn and syncs via `/v1`. Messages belong to the channel they were written in.
+**Усе** is a chat with AI, not a task form. Send a message; with **На пристрої** and a synced format-7 command pack (`filesDir/models/command/<version>/`), `NluEngine` runs `nlu.int8.onnx` and maps intents to chat CRUD; otherwise the phrase stub replies. Cloud modes use a provider key. Entity CRUD happens from that turn and syncs via `/v1`.
 
 Offline at work: create a task from chat → it is queued locally with «очікує sync». At home (or with Tailscale up) the queue is pushed.
 

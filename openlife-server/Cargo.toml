@@ -1,5 +1,10 @@
 [workspace]
-members = ["crates/openlife-core", "crates/openlife-server", "crates/openlife-cli"]
+members = [
+    "crates/openlife-core",
+    "crates/openlife-nlu",
+    "crates/openlife-server",
+    "crates/openlife-cli",
+]
 resolver = "2"
 
 [workspace.package]

@@ -1,0 +1,147 @@
+import Foundation
+
+// ONNX Runtime + HuggingFace Tokenizers (SPM) — add in Xcode:
+// - https://github.com/microsoft/onnxruntime-swift-package-manager (product:OnnxRuntimeBindings)
+// - https://github.com/huggingface/swift-transformers (product:Tokenizers)
+// When packages are linked, set OPENLIFE_NLU_ORT=1 in Swift Active Compilation Conditions.
+
+#if OPENLIFE_NLU_ORT
+import OnnxRuntimeBindings
+import Tokenizers
+#endif
+
+/// Loads `command/<version>/` format-7 packs and runs `nlu.int8.onnx` when ONNX SPM is linked.
+@MainActor
+final class NluEngine {
+    static let shared = NluEngine(
+        modelsRoot: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("OpenLife/Models", isDirectory: true)
+    )
+
+    private let modelsRoot: URL
+    private var loadedVersion: String?
+
+#if OPENLIFE_NLU_ORT
+    private var env: ORTEnv?
+    private var session: ORTSession?
+    private var tokenizer: Tokenizer?
+    private var labels: CommandPackLocator.NluLabels?
+#endif
+
+    init(modelsRoot: URL) {
+        self.modelsRoot = modelsRoot
+    }
+
+    func invalidate() {
+        loadedVersion = nil
+#if OPENLIFE_NLU_ORT
+        session = nil
+        tokenizer = nil
+        env = nil
+        labels = nil
+#endif
+    }
+
+    func predict(_ text: String) -> NluResult? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, loadIfNeeded() else { return nil }
+#if OPENLIFE_NLU_ORT
+        return predictOrt(trimmed)
+#else
+        return nil
+#endif
+    }
+
+#if OPENLIFE_NLU_ORT
+    private func predictOrt(_ text: String) -> NluResult? {
+        guard let session, let tokenizer, let labels else { return nil }
+        do {
+            let encoded = try tokenizer.encode(input: text)
+            let seq = encoded.ids.count
+            let inputIds = encoded.ids.map { Int64($0) }
+            let mask = encoded.attentionMask.map { Int64($0) }
+            let idsData = Data(bytes: inputIds, count: inputIds.count * MemoryLayout<Int64>.size)
+            let maskData = Data(bytes: mask, count: mask.count * MemoryLayout<Int64>.size)
+            let shape: [NSNumber] = [1, NSNumber(value: seq)]
+            let idsTensor = try ORTValue(tensorData: idsData as NSData, elementType: .int64, shape: shape)
+            let maskTensor = try ORTValue(tensorData: maskData as NSData, elementType: .int64, shape: shape)
+            let outputs = try session.run(
+                withInputs: ["input_ids": idsTensor, "attention_mask": maskTensor],
+                outputNames: Set(["intent_logits", "slot_logits"]),
+                runOptions: nil
+            )
+            guard let intentTensor = outputs["intent_logits"],
+                  let slotTensor = outputs["slot_logits"] else { return nil }
+            let intentLogits = try tensorFloatVector(intentTensor)
+            let (intentIdx, confidence) = NluDecoder.softmaxArgmax(intentLogits)
+            let intent = labels.intents.indices.contains(intentIdx)
+                ? labels.intents[intentIdx]
+                : "intent_\(intentIdx)"
+            let nTags = labels.tags.count
+            let slotRows = try tensorSlotMatrix(slotTensor, tagCount: nTags)
+            let offsets: [(Int, Int)] = encoded.offsets.map { ($0.0, $0.1) }
+            var tagStrings: [String] = []
+            for row in slotRows {
+                var best = 0
+                var bestVal = -Float.infinity
+                for c in 0..<min(nTags, row.count) where row[c] > bestVal {
+                    bestVal = row[c]
+                    best = c
+                }
+                tagStrings.append(labels.tags.indices.contains(best) ? labels.tags[best] : "O")
+            }
+            let slots = NluDecoder.slotsFromTags(text: text, offsets: offsets, tags: tagStrings)
+            return NluResult(intent: intent, confidence: confidence, slots: slots)
+        } catch {
+            return nil
+        }
+    }
+
+    private func tensorFloatVector(_ value: ORTValue) throws -> [Float] {
+        let info = try value.tensorTypeAndShapeInfo()
+        let count = info.shape.reduce(1) { $0 * ($1 as? Int ?? 1) }
+        let raw = try value.tensorData() as Data
+        return raw.withUnsafeBytes { buffer in
+            Array(buffer.bindMemory(to: Float.self).prefix(count))
+        }
+    }
+
+    private func tensorSlotMatrix(_ value: ORTValue, tagCount: Int) throws -> [[Float]] {
+        let info = try value.tensorTypeAndShapeInfo()
+        guard info.shape.count >= 3 else { return [] }
+        let seq = info.shape[1] as? Int ?? 0
+        let width = info.shape[2] as? Int ?? tagCount
+        let raw = try value.tensorData() as Data
+        let flat = raw.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+        var rows: [[Float]] = []
+        for t in 0..<seq {
+            let start = t * width
+            rows.append(Array(flat[start..<min(start + width, flat.count)]))
+        }
+        return rows
+    }
+#endif
+
+    @discardableResult
+    private func loadIfNeeded() -> Bool {
+        guard let pack = CommandPackLocator.findLatest(root: modelsRoot) else { return false }
+        if pack.version == loadedVersion { return true }
+        invalidate()
+        loadedVersion = pack.version
+#if OPENLIFE_NLU_ORT
+        do {
+            env = try ORTEnv(loggingLevel: .warning)
+            guard let env else { return false }
+            let modelPath = pack.directory.appendingPathComponent(CommandPackLocator.modelFile).path
+            session = try ORTSession(env: env, modelPath: modelPath, sessionOptions: nil)
+            tokenizer = try Tokenizer.from(modelFolder: pack.directory)
+            labels = pack.labels
+            return true
+        } catch {
+            return false
+        }
+#else
+        return true
+#endif
+    }
+}

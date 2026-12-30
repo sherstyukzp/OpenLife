@@ -12,7 +12,7 @@ cp .env.example .env
 cargo run -p openlife-server
 ```
 
-Listens on `0.0.0.0:8787`. Data: `./data/openlife.sqlite3`. Backup copies go to `./data/backups/` (`POST /v1/backup` while signed in, plus a daily copy). Voice and command/NLU artifacts live in `./data/models/` (`GET`/`PUT`/`DELETE /v1/models…`). The process stores and serves those files; it does not train or run them.
+Listens on `0.0.0.0:8787`. Data: `./data/openlife.sqlite3`. Backup copies go to `./data/backups/` (`POST /v1/backup` while signed in, plus a daily copy). Voice and command/NLU artifacts live in `./data/models/` (`GET`/`PUT`/`DELETE /v1/models…`). The process stores and serves those files; it does not train or run them. On-device inference for phones is implemented in `crates/openlife-nlu` (shared decode/mapper logic) and mobile `NluEngine` (ONNX Runtime + tokenizer).
 
 - Health: `GET /health`
 - Ready: `GET /readyz`
