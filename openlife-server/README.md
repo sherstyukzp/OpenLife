@@ -21,6 +21,7 @@ Listens on `0.0.0.0:8787`. Data: `./data/openlife.sqlite3`. Backup copies go to 
 - Meta: `GET /v1/meta` (`setup_required`; `has_admin` is true once any user exists)
 - First user creates the house: `POST /v1/auth/register`
 - Later users register the same way (no invite). Every registered user has the same rights.
+- Auth tokens: `POST /v1/auth/token` and `/v1/auth/register` return `access_token` (default 30 days) plus `refresh_token` (default 90 days, rotated on use). `POST /v1/auth/refresh` with `{ "refresh_token" }` issues a new pair. Signed with `SECRET_KEY` (HS256). Override TTLs with `ACCESS_TOKEN_SECS` / `REFRESH_TOKEN_SECS`.
 - Profile: `GET /v1/users/me`, `PATCH /v1/users/me` with `{"display_name":"…"}` (Bearer); empty string clears the name
 - Pairing (second device of the same user): `POST /v1/auth/pair/start` then `POST /v1/auth/pair/complete`
 - LAN discovery: mDNS `_openlife._tcp` as `openlife.local`

@@ -66,7 +66,13 @@ pub async fn issue_for_user(
     if exists.is_none() {
         return Err(AppError::Unauthorized("Невалідний токен".into()));
     }
-    jwt::issue_pair(&state.config.secret_key, user_id, device_id)
+    jwt::issue_pair(
+        &state.config.secret_key,
+        user_id,
+        device_id,
+        state.config.access_token_secs,
+        state.config.refresh_token_secs,
+    )
 }
 
 async fn insert_device(
@@ -159,6 +165,8 @@ pub async fn register_user(
         &state.config.secret_key,
         &user_id,
         device_id.map(ToOwned::to_owned),
+        state.config.access_token_secs,
+        state.config.refresh_token_secs,
     )
 }
 
@@ -189,6 +197,8 @@ async fn token(
         &state.config.secret_key,
         &row.id,
         None,
+        state.config.access_token_secs,
+        state.config.refresh_token_secs,
     )?))
 }
 

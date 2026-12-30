@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import life.openlife.data.local.OpenLifeDatabase
 import life.openlife.data.remote.OpenLifeClient
+import life.openlife.data.remote.TokenAuthenticator
 import life.openlife.data.chat.ChatEngine
 import life.openlife.data.nlu.NluEngine
 import life.openlife.data.chat.ChatProvider
@@ -27,10 +28,19 @@ class AppContainer(context: Context) {
         explicitNulls = false
     }
 
+    private val refreshHttp: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS)
+        .build()
+
+    val session: SessionStore = SessionStore(context.applicationContext)
+
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(4, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(20, TimeUnit.SECONDS)
+        .authenticator(TokenAuthenticator(session, json, refreshHttp))
         .build()
 
     val db: OpenLifeDatabase = Room.databaseBuilder(
@@ -38,8 +48,6 @@ class AppContainer(context: Context) {
         OpenLifeDatabase::class.java,
         "openlife.db",
     ).fallbackToDestructiveMigration().build()
-
-    val session: SessionStore = SessionStore(context.applicationContext)
 
     val client: OpenLifeClient = OpenLifeClient(json, http)
 

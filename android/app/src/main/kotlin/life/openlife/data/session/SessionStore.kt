@@ -153,6 +153,6 @@ data class Session(
     val offlineOnly: Boolean,
     val llm: LlmSettings,
 ) {
-    val signedIn: Boolean get() = !accessToken.isNullOrBlank()
+    val signedIn: Boolean get() = !accessToken.isNullOrBlank() || !refreshToken.isNullOrBlank()
     val hasEnteredApp: Boolean get() = signedIn || offlineOnly
 }

@@ -467,15 +467,70 @@ async fn patch_users_me_clears_display_name_with_empty_string() {
 #[tokio::test]
 async fn patch_users_me_requires_auth_not_method_not_allowed() {
     let app = app().await;
-    let (status, body) = patch(
+    let (status, body) = patch(&app, "/v1/users/me", None, json!({"display_name":"Ghost"})).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body:?}");
+    assert_ne!(status, StatusCode::METHOD_NOT_ALLOWED);
+}
+
+#[tokio::test]
+async fn refresh_succeeds_after_access_expiry() {
+    let app = app().await;
+    let (status, tokens) = post(
         &app,
-        "/v1/users/me",
+        "/v1/auth/register",
         None,
-        json!({"display_name":"Ghost"}),
+        json!({"email":"refresh@home.local","password":"secret1"}),
+    )
+    .await;
+    assert_eq!(status, 200, "{tokens:?}");
+    let access = tokens["access_token"].as_str().unwrap().to_string();
+    let refresh = tokens["refresh_token"].as_str().unwrap().to_string();
+    assert_eq!(tokens["expires_in"], 60 * 60 * 24 * 30);
+    let (status, me) = get_auth(&app, "/v1/users/me", &access).await;
+    assert_eq!(status, 200, "{me:?}");
+    let user_id = me["id"].as_str().unwrap();
+
+    let iat = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        .saturating_sub(120);
+    let expired = openlife_server::auth::jwt::issue_pair_at(
+        "test-secret-key-32-bytes-minimum!",
+        user_id,
+        None,
+        1,
+        3_600,
+        iat,
+    )
+    .unwrap();
+    let (status, body) = get_auth(&app, "/v1/users/me", &expired.access_token).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body:?}");
+
+    let (status, body) = post(
+        &app,
+        "/v1/auth/refresh",
+        None,
+        json!({"refresh_token": access}),
     )
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{body:?}");
-    assert_ne!(status, StatusCode::METHOD_NOT_ALLOWED);
+
+    let (status, next) = post(
+        &app,
+        "/v1/auth/refresh",
+        None,
+        json!({"refresh_token": refresh}),
+    )
+    .await;
+    assert_eq!(status, 200, "{next:?}");
+    let new_access = next["access_token"].as_str().unwrap();
+    let new_refresh = next["refresh_token"].as_str().unwrap();
+    assert_ne!(new_access, access);
+    assert_ne!(new_refresh, refresh);
+    let (status, me) = get_auth(&app, "/v1/users/me", new_access).await;
+    assert_eq!(status, 200, "{me:?}");
+    assert_eq!(me["email"], "refresh@home.local");
 }
 
 #[tokio::test]
@@ -775,6 +830,8 @@ async fn models_page_is_public_html() {
             .unwrap();
         assert!(html.contains("Увійти"), "{uri}");
         assert!(html.contains("/v1/auth/token"), "{uri}");
+        assert!(html.contains("/v1/auth/refresh"), "{uri}");
+        assert!(html.contains("authFetch"), "{uri}");
         assert!(html.contains("/v1/models/"), "{uri}");
         assert!(html.contains("method: \"PUT\""), "{uri}");
         assert!(html.contains("method: \"DELETE\""), "{uri}");
