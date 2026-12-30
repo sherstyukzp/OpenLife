@@ -202,7 +202,7 @@
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 0A1F3E3F0000000000000001 /* Products */;
 			packageReferences = (
-				0A1F3E6E0000000000000001 /* XCRemoteSwiftPackageReference "onnxruntime-swift-package-manager" */,
+				0A1F3E6E0000000000000001 /* XCRemoteSwiftPackageReference "onnxruntime-spm" */,
 				0A1F3E6F0000000000000001 /* XCRemoteSwiftPackageReference "swift-transformers" */,
 			);
 			projectDirPath = "";
@@ -558,12 +558,12 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		0A1F3E6E0000000000000001 /* XCRemoteSwiftPackageReference "onnxruntime-swift-package-manager" */ = {
+		0A1F3E6E0000000000000001 /* XCRemoteSwiftPackageReference "onnxruntime-spm" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/microsoft/onnxruntime-swift-package-manager";
+			repositoryURL = "https://github.com/CrispStrobe/onnxruntime-spm";
 			requirement = {
 				kind = exactVersion;
-				version = 1.20.0;
+				version = 1.24.2;
 			};
 		};
 		0A1F3E6F0000000000000001 /* XCRemoteSwiftPackageReference "swift-transformers" */ = {
@@ -579,7 +579,7 @@
 /* Begin XCSwiftPackageProductDependency section */
 		0A1F3E800000000000000001 /* onnxruntime */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 0A1F3E6E0000000000000001 /* XCRemoteSwiftPackageReference "onnxruntime-swift-package-manager" */;
+			package = 0A1F3E6E0000000000000001 /* XCRemoteSwiftPackageReference "onnxruntime-spm" */;
 			productName = onnxruntime;
 		};
 		0A1F3E810000000000000001 /* Tokenizers */ = {

@@ -12,7 +12,7 @@ Open `ios/OpenLife.xcodeproj` in Xcode 16+ (iOS 17). Bundle id `com.ukropsoft.Op
 - **Pairing.** Log in, or complete a pairing code on `/v1/auth/pair/complete`. JWT and `device_id` live in Keychain.
 - **Sync.** One engine for LAN (`http://openlife.local:8787`) and Tailscale MagicDNS. Push the mutation queue, then pull. Unreachable host → queue stays, UI stays usable.
 - **LLM picker** (TacticMap contract): **on-device** (NLU command pack when synced; else phrase stub) / **LAN** (fetch the provider key from `GET /v1/ai/key`) / **own provider**. LLM inference never runs on OpenLife. **Command NLU** (`nlu.int8.onnx`, format 7) runs on the phone after **Налаштування → Оновити моделі**.
-- **On-device NLU (format 7).** Models land under Application Support `OpenLife/Models/command/<version>/`. Chat in **На пристрої** mode calls `NluEngine` (ONNX + tokenizer). The Xcode project already links SPM (`onnxruntime-swift-package-manager` 1.20.0 + `swift-transformers`) and defines `OPENLIFE_NLU_ORT` for the **OpenLife** target. After cloning, let Xcode resolve packages once (File → Packages → Resolve Package Versions).
+- **On-device NLU (format 7).** Models land under Application Support `OpenLife/Models/command/<version>/`. Chat in **На пристрої** mode calls `NluEngine` (ONNX + tokenizer). The Xcode project links SPM ([`CrispStrobe/onnxruntime-spm`](https://github.com/CrispStrobe/onnxruntime-spm) 1.24.2 — mirror while Microsoft's official ONNX SPM repo is unavailable — plus `swift-transformers`) and defines `OPENLIFE_NLU_ORT` on the **OpenLife** target. After cloning, resolve packages once (File → Packages → Resolve Package Versions).
 
 ATS allows HTTP for `openlife.local` and `*.ts.net`, plus local networking. Prefer TLS later.
 
