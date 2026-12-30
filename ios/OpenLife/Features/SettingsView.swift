@@ -11,6 +11,10 @@ struct SettingsView: View {
     @State private var showingConnect = false
     @State private var showingServerSetup = false
     @State private var showingSignOutConfirm = false
+    @State private var showingEditName = false
+    @State private var editedName = ""
+    @State private var nameSaveError: String?
+    @State private var savingName = false
     @State private var accountMe: UserMeResponse?
     @State private var accountLoadFailed = false
 
@@ -60,7 +64,39 @@ struct SettingsView: View {
                     "Локальні дані на пристрої залишаться. Синхронізація з сервером потребує повторного входу."
                 )
             }
+            .sheet(isPresented: $showingEditName) {
+                editNameSheet
+            }
         }
+    }
+
+    private var editNameSheet: some View {
+        NavigationStack {
+            Form {
+                TextField("Імʼя", text: $editedName)
+                    .textInputAutocapitalization(.words)
+                    .accessibilityIdentifier("accountNameField")
+                if let nameSaveError {
+                    Text(nameSaveError)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                }
+            }
+            .navigationTitle("Імʼя")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Скасувати") { showingEditName = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Зберегти") {
+                        Task { await saveName() }
+                    }
+                    .disabled(savingName)
+                    .accessibilityIdentifier("saveAccountName")
+                }
+            }
+        }
+        .presentationDetents([.medium])
     }
 
     private var showServerSection: Bool {
@@ -71,9 +107,22 @@ struct SettingsView: View {
         Section("Обліковий запис") {
             if session.isPaired {
                 if let accountMe {
-                    LabeledContent("Імʼя") {
-                        Text(accountDisplayName(accountMe))
+                    Button {
+                        editedName = accountMe.displayName ?? ""
+                        nameSaveError = nil
+                        showingEditName = true
+                    } label: {
+                        LabeledContent("Імʼя") {
+                            HStack(spacing: 6) {
+                                Text(accountDisplayName(accountMe))
+                                Image(systemName: "pencil")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                     }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.primary)
                     .accessibilityIdentifier("accountName")
                     LabeledContent("Email") {
                         Text(accountMe.email)
@@ -105,6 +154,31 @@ struct SettingsView: View {
     private func accountDisplayName(_ me: UserMeResponse) -> String {
         let name = me.displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return name.isEmpty ? "Не вказано" : name
+    }
+
+    @MainActor
+    private func saveName() async {
+        let trimmed = editedName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard session.isPaired,
+              let host = sync.lastHost,
+              let token = session.accessToken
+        else {
+            nameSaveError = "Потрібен вхід"
+            return
+        }
+        savingName = true
+        defer { savingName = false }
+        do {
+            accountMe = try await APIClient().patchUsersMe(
+                baseURL: host,
+                token: token,
+                displayName: trimmed
+            )
+            nameSaveError = nil
+            showingEditName = false
+        } catch {
+            nameSaveError = error.localizedDescription
+        }
     }
 
     @MainActor
@@ -157,11 +231,22 @@ struct SettingsView: View {
         Section {
             Toggle("Режим розробника", isOn: $developerMode.isEnabled)
                 .accessibilityIdentifier("developerModeToggle")
+            if developerMode.isEnabled || !developerMode.reports.isEmpty {
+                NavigationLink {
+                    DeveloperReportsView(developerMode: developerMode)
+                } label: {
+                    LabeledContent("Помилкові відповіді") {
+                        Text(developerMode.reports.count, format: .number)
+                    }
+                }
+                .accessibilityIdentifier("developerReportsLink")
+            }
         } header: {
             Text("Режим розробника")
         } footer: {
-            Text("Після відповіді моделі на пристрої запитує, чи результат був правильним — для збору зворотного звʼязку.")
+            Text("Після відповіді моделі на пристрої запитує, чи результат був правильним. «Ні» зберігає звіт на цьому пристрої.")
         }
+        .onAppear { developerMode.load() }
     }
 
     private var integrationsSection: some View {

@@ -300,6 +300,31 @@ async fn get_auth(app: &axum::Router, uri: &str, token: &str) -> (StatusCode, Va
     (res.status(), json_body(res).await)
 }
 
+async fn patch(
+    app: &axum::Router,
+    uri: &str,
+    token: Option<&str>,
+    body: Value,
+) -> (StatusCode, Value) {
+    let mut builder = axum::http::Request::builder()
+        .method("PATCH")
+        .uri(uri)
+        .header("content-type", "application/json");
+    if let Some(token) = token {
+        builder = builder.header("authorization", format!("Bearer {token}"));
+    }
+    let res = app
+        .clone()
+        .oneshot(
+            builder
+                .body(axum::body::Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    (res.status(), json_body(res).await)
+}
+
 #[tokio::test]
 async fn second_user_registers_without_invite_and_shares_endpoints() {
     let app = app().await;
@@ -376,6 +401,39 @@ async fn second_user_registers_without_invite_and_shares_endpoints() {
     let (status, me) = get_auth(&app, "/v1/users/me", second).await;
     assert_eq!(status, 200);
     assert_eq!(me["email"], "second@home.local");
+}
+
+#[tokio::test]
+async fn patch_users_me_changes_display_name() {
+    let app = app().await;
+    let (status, tokens) = post(
+        &app,
+        "/v1/auth/register",
+        None,
+        json!({"email":"name@home.local","password":"secret1","display_name":"Old"}),
+    )
+    .await;
+    assert_eq!(status, 200, "{tokens:?}");
+    let access = tokens["access_token"].as_str().unwrap();
+
+    let (status, me) = get_auth(&app, "/v1/users/me", access).await;
+    assert_eq!(status, 200);
+    assert_eq!(me["display_name"], "Old");
+
+    let (status, patched) = patch(
+        &app,
+        "/v1/users/me",
+        Some(access),
+        json!({"display_name":"Ярослав"}),
+    )
+    .await;
+    assert_eq!(status, 200, "{patched:?}");
+    assert_eq!(patched["display_name"], "Ярослав");
+    assert_eq!(patched["email"], "name@home.local");
+
+    let (status, me) = get_auth(&app, "/v1/users/me", access).await;
+    assert_eq!(status, 200);
+    assert_eq!(me["display_name"], "Ярослав");
 }
 
 #[tokio::test]

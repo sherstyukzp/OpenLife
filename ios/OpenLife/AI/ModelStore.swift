@@ -23,20 +23,27 @@ final class ModelStore {
         var id: String { "\(kind)/\(version)" }
     }
 
+    typealias FileDownload = @MainActor (
+        _ baseURL: String,
+        _ path: String,
+        _ token: String,
+        _ onBytes: (@Sendable (Int64, Int64) -> Void)?
+    ) async throws -> URL
+
     private let root: URL
     private let list: @MainActor (String, String) async throws -> ModelCatalog
-    private let download: @MainActor (String, String, String) async throws -> URL
+    private let download: FileDownload
 
     init(
         root: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("OpenLife/Models", isDirectory: true),
         list: ((String, String) async throws -> ModelCatalog)? = nil,
-        download: ((String, String, String) async throws -> URL)? = nil
+        download: FileDownload? = nil
     ) {
         self.root = root
         self.list = list ?? { base, token in try await APIClient().listModels(baseURL: base, token: token) }
-        self.download = download ?? { base, path, token in
-            try await APIClient().downloadModel(baseURL: base, path: path, token: token)
+        self.download = download ?? { base, path, token, onBytes in
+            try await APIClient().downloadModel(baseURL: base, path: path, token: token, onBytes: onBytes)
         }
         installed = Self.loadInstalled(root: root)
     }
@@ -214,11 +221,20 @@ final class ModelStore {
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: staging) }
         var hashes: [String: String] = [:]
-        let fileCount = max(release.files.count, 1)
+        let weights = release.files.map { max($0.bytes, 1) }
+        let totalBytes = max(weights.reduce(0, +), 1)
+        var completedBytes: Int64 = 0
         for (index, file) in release.files.enumerated() {
-            progress?(Double(index) / Double(fileCount))
-            let temp = try await download(baseURL, file.path, token)
-            progress?(Double(index + 1) / Double(fileCount))
+            let fileWeight = weights[index]
+            progress?(Double(completedBytes) / Double(totalBytes))
+            let temp = try await download(baseURL, file.path, token) { received, expected in
+                let denom = expected > 0 ? expected : fileWeight
+                let fileFrac = min(1, Double(received) / Double(denom))
+                let overall = (Double(completedBytes) + fileFrac * Double(fileWeight)) / Double(totalBytes)
+                progress?(min(1, overall))
+            }
+            completedBytes += fileWeight
+            progress?(min(1, Double(completedBytes) / Double(totalBytes)))
             let sha = try Self.sha256(of: temp)
             guard sha == file.sha256 else {
                 throw APIClientError.http(0, "Контрольна сума \(file.name) не збіглася")

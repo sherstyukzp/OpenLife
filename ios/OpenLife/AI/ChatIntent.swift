@@ -119,6 +119,7 @@ struct ChatTurnResult: Equatable, Sendable {
     var reply: String
     var actions: [ChatAction]
     var usedStub: Bool
+    var nlu: NluResult? = nil
 }
 
 enum ChatIntent {
