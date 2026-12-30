@@ -227,11 +227,12 @@ final class ModelStore {
         for (index, file) in release.files.enumerated() {
             let fileWeight = weights[index]
             progress?(Double(completedBytes) / Double(totalBytes))
+            let bytesBeforeFile = completedBytes
             let temp = try await download(baseURL, file.path, token) { received, expected in
                 let denom = expected > 0 ? expected : fileWeight
                 let fileFrac = min(1, Double(received) / Double(denom))
-                let overall = (Double(completedBytes) + fileFrac * Double(fileWeight)) / Double(totalBytes)
-                progress?(min(1, overall))
+                let overall = (Double(bytesBeforeFile) + fileFrac * Double(fileWeight)) / Double(totalBytes)
+                Self.reportProgress(progress, fraction: min(1, overall))
             }
             completedBytes += fileWeight
             progress?(min(1, Double(completedBytes) / Double(totalBytes)))
@@ -276,6 +277,16 @@ final class ModelStore {
             }
         }
         return result
+    }
+
+    /// `ByteDownloadProgress` invokes `onBytes` off the main actor. Hop UI progress.
+    nonisolated private static func reportProgress(
+        _ progress: (@MainActor (Double) -> Void)?,
+        fraction: Double
+    ) {
+        Task { @MainActor in
+            progress?(fraction)
+        }
     }
 
     nonisolated static func sha256(of url: URL) throws -> String {
