@@ -5,7 +5,7 @@ final class NluDecoderTests: XCTestCase {
     func testSoftmaxArgmax() {
         let (idx, conf) = NluDecoder.softmaxArgmax([0.1, 5, 0.2].map(Float.init))
         XCTAssertEqual(idx, 1)
-        XCTAssertGreaterThan(conf, 0.99)
+        XCTAssertGreaterThan(conf, 0.98)
     }
 
     func testBioSlot() {

@@ -31,13 +31,10 @@ enum CommandPackLocator {
         ) else {
             return nil
         }
-        let dirs = versions.filter { url in
-            (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
-        }
-        guard let latest = dirs.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }).last else {
-            return nil
-        }
-        return load(directory: latest)
+        let packs = versions
+            .filter(\.hasDirectoryPath)
+            .compactMap { load(directory: $0) }
+        return packs.sorted(by: { $0.version < $1.version }).last
     }
 
     static func load(directory: URL) -> CommandPack? {
