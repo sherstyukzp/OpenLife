@@ -6,14 +6,14 @@ enum CommandPackLocator {
     static let lineageFile = "lineage.json"
     static let tokenizerFile = "tokenizer.json"
 
-    struct CommandPack: Sendable {
+    struct CommandPack: Sendable, Equatable {
         var version: String
         var format: Int
         var directory: URL
         var labels: NluLabels
     }
 
-    struct NluLabels: Decodable, Sendable {
+    struct NluLabels: Decodable, Sendable, Equatable {
         var intents: [String]
         var tags: [String]
         var terms: [String]
