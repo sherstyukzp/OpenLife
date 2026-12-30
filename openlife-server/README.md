@@ -21,6 +21,7 @@ Listens on `0.0.0.0:8787`. Data: `./data/openlife.sqlite3`. Backup copies go to 
 - Meta: `GET /v1/meta` (`setup_required`; `has_admin` is true once any user exists)
 - First user creates the house: `POST /v1/auth/register`
 - Later users register the same way (no invite). Every registered user has the same rights.
+- Profile: `GET /v1/users/me`, `PATCH /v1/users/me` with `{"display_name":"…"}` (Bearer); empty string clears the name
 - Pairing (second device of the same user): `POST /v1/auth/pair/start` then `POST /v1/auth/pair/complete`
 - LAN discovery: mDNS `_openlife._tcp` as `openlife.local`
 - CLI: `cargo run -p openlife-cli` (interactive prompt) or `cargo run -p openlife-cli -- health` / `tasks list`

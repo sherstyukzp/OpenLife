@@ -437,6 +437,48 @@ async fn patch_users_me_changes_display_name() {
 }
 
 #[tokio::test]
+async fn patch_users_me_clears_display_name_with_empty_string() {
+    let app = app().await;
+    let (status, tokens) = post(
+        &app,
+        "/v1/auth/register",
+        None,
+        json!({"email":"clear@home.local","password":"secret1","display_name":"Named"}),
+    )
+    .await;
+    assert_eq!(status, 200, "{tokens:?}");
+    let access = tokens["access_token"].as_str().unwrap();
+
+    let (status, patched) = patch(
+        &app,
+        "/v1/users/me",
+        Some(access),
+        json!({"display_name":""}),
+    )
+    .await;
+    assert_eq!(status, 200, "{patched:?}");
+    assert!(patched["display_name"].is_null());
+
+    let (status, me) = get_auth(&app, "/v1/users/me", access).await;
+    assert_eq!(status, 200);
+    assert!(me["display_name"].is_null());
+}
+
+#[tokio::test]
+async fn patch_users_me_requires_auth_not_method_not_allowed() {
+    let app = app().await;
+    let (status, body) = patch(
+        &app,
+        "/v1/users/me",
+        None,
+        json!({"display_name":"Ghost"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body:?}");
+    assert_ne!(status, StatusCode::METHOD_NOT_ALLOWED);
+}
+
+#[tokio::test]
 async fn channel_message_stays_on_its_channel_through_sync() {
     let app = app().await;
     let (status, tokens) = post(
