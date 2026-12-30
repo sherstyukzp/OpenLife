@@ -38,6 +38,18 @@ enum CommandPackLocator {
 
     private struct Lineage: Decodable {
         var format: Int?
+        var app: String?
+    }
+
+    private static func lineageAppOk(directory: URL) -> Bool {
+        let lineageURL = directory.appendingPathComponent(lineageFile)
+        guard let data = try? Data(contentsOf: lineageURL),
+              let lineage = try? JSONDecoder().decode(Lineage.self, from: data),
+              let app = lineage.app
+        else {
+            return true
+        }
+        return app == "openlife"
     }
 
     static func findLatest(root: URL) -> CommandPack? {
@@ -59,7 +71,7 @@ enum CommandPackLocator {
                     var dir: ObjCBool = false
                     return FileManager.default.fileExists(atPath: url.path, isDirectory: &dir) && dir.boolValue
                 }()
-            guard isDirectory else { return nil }
+            guard isDirectory, lineageAppOk(directory: url) else { return nil }
             return load(directory: url)
         }
         return packs.sorted(by: { $0.version < $1.version }).last

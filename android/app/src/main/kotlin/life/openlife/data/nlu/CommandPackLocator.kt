@@ -17,12 +17,23 @@ object CommandPackLocator {
     )
 
     @Serializable
-    private data class Lineage(val format: Int? = null)
+    private data class Lineage(val format: Int? = null, val app: String? = null)
+
+    private fun lineageAppOk(dir: File, json: Json): Boolean {
+        val lineage = File(dir, LINEAGE_FILE)
+        if (!lineage.isFile) return true
+        return runCatching {
+            val parsed = json.decodeFromString<Lineage>(lineage.readText())
+            parsed.app?.let { it == "openlife" } ?: true
+        }.getOrDefault(true)
+    }
 
     fun findLatest(root: File, json: Json): CommandPack? {
         val commandRoot = File(root, "command")
         if (!commandRoot.isDirectory) return null
-        val versionDir = commandRoot.listFiles()?.filter { it.isDirectory }?.maxByOrNull { it.name }
+        val versionDir = commandRoot.listFiles()
+            ?.filter { it.isDirectory && lineageAppOk(it, json) }
+            ?.maxByOrNull { it.name }
             ?: return null
         return loadDir(versionDir, json)
     }

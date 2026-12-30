@@ -76,6 +76,9 @@ final class ModelStore {
             }
             for release in pending {
                 try await install(release, baseURL: baseURL, token: token)
+                if release.kind == "command" {
+                    pruneOtherVersions(kind: release.kind, keeping: release.version)
+                }
             }
             installed = Self.loadInstalled(root: root)
             await NluEngine.shared.invalidate()
@@ -83,6 +86,24 @@ final class ModelStore {
             lastMessage = "Оновлено моделей: \(pending.count)"
         } catch {
             lastMessage = error.localizedDescription
+        }
+    }
+
+    private func pruneOtherVersions(kind: String, keeping version: String) {
+        let kindDir = root.appendingPathComponent(kind, isDirectory: true)
+        guard let versions = try? FileManager.default.contentsOfDirectory(
+            at: kindDir,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return
+        }
+        for dir in versions where dir.lastPathComponent != version {
+            var isDir: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: dir.path, isDirectory: &isDir), isDir.boolValue else {
+                continue
+            }
+            try? FileManager.default.removeItem(at: dir)
         }
     }
 
