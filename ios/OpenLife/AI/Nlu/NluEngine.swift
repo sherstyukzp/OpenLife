@@ -13,10 +13,7 @@ import Tokenizers
 /// Loads `command/<version>/` format-7 packs and runs `nlu.int8.onnx` when ONNX SPM is linked.
 @MainActor
 final class NluEngine {
-    static let shared = NluEngine(
-        modelsRoot: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("OpenLife/Models", isDirectory: true)
-    )
+    static let shared = NluEngine(modelsRoot: ModelStorePaths.modelsRoot)
 
     private let modelsRoot: URL
     private var loadedVersion: String?
@@ -40,6 +37,7 @@ final class NluEngine {
     }
 
     func invalidate() {
+        OpenLifeDiagnostics.record(.nlu, "invalidate loaded=\(loadedVersion ?? "none")")
         loadedVersion = nil
         isModelLoaded = false
         lastLoadError = nil
@@ -158,10 +156,13 @@ final class NluEngine {
 
     @discardableResult
     private func loadIfNeeded() async -> Bool {
-        guard let pack = CommandPackLocator.findLatest(root: modelsRoot) else {
+        let audit = CommandPackLocator.auditCommandPacks(root: modelsRoot)
+        guard let pack = audit.selected else {
             loadedVersion = nil
             isModelLoaded = false
             lastLoadError = "Немає встановленого command-паку"
+            let summary = CommandPackLocator.auditSummary(audit) ?? "no command packs"
+            OpenLifeDiagnostics.record(.nlu, "load skipped: \(summary)")
             return false
         }
         if pack.version == loadedVersion, isModelLoaded {
@@ -172,6 +173,10 @@ final class NluEngine {
 #endif
         }
         invalidate()
+        OpenLifeDiagnostics.record(
+            .nlu,
+            "load attempt version=\(pack.version) dir=\(pack.directory.path)"
+        )
 #if OPENLIFE_NLU_ORT
         do {
             env = try ORTEnv(loggingLevel: .warning)
@@ -192,15 +197,18 @@ final class NluEngine {
             loadedVersion = pack.version
             isModelLoaded = true
             lastLoadError = nil
+            OpenLifeDiagnostics.record(.nlu, "ORT load ok version=\(pack.version)")
             return true
         } catch {
             lastLoadError = error.localizedDescription
             isModelLoaded = false
             loadedVersion = nil
+            OpenLifeDiagnostics.record(.nlu, "ORT load failed: \(error.localizedDescription)")
             return false
         }
 #else
         lastLoadError = "Збірка без ONNX (додайте SPM і OPENLIFE_NLU_ORT)"
+        OpenLifeDiagnostics.record(.nlu, "load failed: build without OPENLIFE_NLU_ORT")
         return false
 #endif
     }

@@ -20,11 +20,12 @@ struct ChatEngine {
         let result: ChatTurnResult
         switch llm.mode {
         case .onDevice:
-            if let nlu, let predicted = await nlu.predict(userText) {
-                result = NluToChat.turn(userText: userText, nlu: predicted, catalog: catalog)
-            } else {
-                result = stub
-            }
+            result = await completeOnDevice(
+                userText: userText,
+                catalog: catalog,
+                nlu: nlu,
+                phraseStub: stub
+            )
         case .lanSidecar, .ownProvider:
             let key = await resolveKey(llm: llm, host: host, token: token)
             guard let key, !key.apiKey.isEmpty else {
@@ -61,6 +62,85 @@ struct ChatEngine {
             }
         }
         return result
+    }
+
+    @MainActor
+    private func completeOnDevice(
+        userText: String,
+        catalog: ChatCatalog,
+        nlu: NluEngine?,
+        phraseStub: ChatTurnResult
+    ) async -> ChatTurnResult {
+        let root = ModelStorePaths.modelsRoot
+        let audit = CommandPackLocator.auditCommandPacks(root: root)
+        let context = ChatOnDeviceRouting.Context(
+            runnablePackVersion: audit.selected?.version,
+            loadError: nlu?.lastLoadError,
+            packAuditSummary: audit.selected == nil ? CommandPackLocator.auditSummary(audit) : nil,
+            isModelLoaded: nlu?.isModelLoaded ?? false
+        )
+        OpenLifeDiagnostics.record(
+            .chat,
+            "onDevice turn userLen=\(userText.count) pack=\(context.runnablePackVersion ?? "none") "
+                + "loaded=\(context.isModelLoaded) loadError=\(context.loadError ?? "none")"
+        )
+        if let audit = context.packAuditSummary {
+            OpenLifeDiagnostics.record(.models, "local pack audit: \(audit)")
+        }
+        for rejection in audit.rejections.prefix(5) {
+            OpenLifeDiagnostics.record(
+                .models,
+                "rejected \(rejection.version) @ \(rejection.path): "
+                    + "\(rejection.reasons.joined(separator: ", ")) files=[\(rejection.files.joined(separator: ", "))]"
+            )
+        }
+        guard let nlu else {
+            let result = ChatOnDeviceRouting.fallback(
+                userText: userText,
+                catalog: catalog,
+                context: context
+            )
+            logOnDeviceBranch(
+                result: result,
+                path: "nlu_engine_nil",
+                predicted: nil,
+                phraseStub: phraseStub
+            )
+            return result
+        }
+        let predicted = await nlu.predict(userText)
+        let result = ChatOnDeviceRouting.resolve(
+            userText: userText,
+            catalog: catalog,
+            nlu: predicted,
+            context: context
+        )
+        let path = predicted != nil ? "nlu_ok" : (context.runnablePackVersion != nil ? "nlu_predict_nil" : "no_runnable_pack")
+        logOnDeviceBranch(result: result, path: path, predicted: predicted, phraseStub: phraseStub)
+        return result
+    }
+
+    @MainActor
+    private func logOnDeviceBranch(
+        result: ChatTurnResult,
+        path: String,
+        predicted: NluResult?,
+        phraseStub: ChatTurnResult
+    ) {
+        if result.reply.contains(ChatOnDeviceRouting.noModelPhrase) {
+            OpenLifeDiagnostics.record(
+                .chat,
+                "BRANCH no_model_phrase path=\(path) intent=\(predicted?.intent ?? "nil") "
+                    + "stubHadActions=\(!phraseStub.actions.isEmpty)"
+            )
+        } else {
+            OpenLifeDiagnostics.record(
+                .chat,
+                "BRANCH path=\(path) usedStub=\(result.usedStub) "
+                    + "intent=\(predicted?.intent ?? "nil") "
+                    + "confidence=\(predicted.map { String(format: "%.2f", $0.confidence) } ?? "nil")"
+            )
+        }
     }
 
     private func resolveKey(

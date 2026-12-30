@@ -80,10 +80,7 @@ struct CommandModelsView: View {
     }
 
     private func isActiveRelease(_ release: ModelRelease) -> Bool {
-        guard let pack = CommandPackLocator.findLatest(
-            root: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("OpenLife/Models", isDirectory: true)
-        ) else { return false }
+        guard let pack = CommandPackLocator.findLatest(root: ModelStorePaths.modelsRoot) else { return false }
         return pack.version == release.version
     }
 

@@ -10,6 +10,9 @@ struct DeveloperReportsView: View {
 
     var body: some View {
         List {
+            if developerMode.isEnabled {
+                diagnosticsSection
+            }
             ForEach(developerMode.reports) { report in
                 DeveloperReportRow(report: report)
             }
@@ -29,10 +32,11 @@ struct DeveloperReportsView: View {
         .navigationTitle("Помилкові відповіді")
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                if !developerMode.reports.isEmpty {
+                if developerMode.isEnabled || !developerMode.reports.isEmpty {
                     Button("Копіювати", systemImage: "doc.on.doc") {
+                        let bundle = developerMode.exportBundle()
                         UIPasteboard.general.string = String(
-                            decoding: DeveloperReport.json(developerMode.reports),
+                            decoding: DeveloperModeStore.jsonExport(bundle),
                             as: UTF8.self
                         )
                         copies += 1
@@ -40,7 +44,7 @@ struct DeveloperReportsView: View {
                     .accessibilityIdentifier("copyNluReports")
                     .sensoryFeedback(.success, trigger: copies)
                     ShareLink(
-                        item: DeveloperReportsFile(reports: developerMode.reports),
+                        item: DeveloperReportsFile(bundle: developerMode.exportBundle()),
                         preview: SharePreview("Помилкові відповіді")
                     )
                     Button("Видалити все", systemImage: "trash", role: .destructive) {
@@ -54,16 +58,41 @@ struct DeveloperReportsView: View {
         }
         .onAppear { developerMode.load() }
     }
+
+    private var diagnosticsSection: some View {
+        Section("Журнал NLU / моделей") {
+            if OpenLifeDiagnostics.lines.isEmpty {
+                Text("Події з’являться після завантаження моделі або чату «На пристрої».")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(Array(OpenLifeDiagnostics.lines.prefix(40).enumerated()), id: \.offset) { _, line in
+                    Text(verbatim: line)
+                        .font(.caption2.monospaced())
+                        .textSelection(.enabled)
+                }
+            }
+            Button("Копіювати журнал", systemImage: "doc.on.doc") {
+                UIPasteboard.general.string = OpenLifeDiagnostics.copyText()
+                copies += 1
+            }
+            Button("Очистити журнал", systemImage: "trash", role: .destructive) {
+                OpenLifeDiagnostics.clear()
+            }
+        } footer: {
+            Text("У Xcode Console: фільтр підсистеми com.ukropsoft.OpenLife або категорії NLU / Models / Chat.")
+        }
+    }
 }
 
 private struct DeveloperReportsFile: Transferable {
-    let reports: [DeveloperReport]
+    let bundle: DeveloperExportBundle
 
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(exportedContentType: .json) { file in
             let url = FileManager.default.temporaryDirectory
                 .appendingPathComponent("openlife-nlu-reports.json")
-            try DeveloperReport.json(file.reports).write(
+            try DeveloperModeStore.jsonExport(file.bundle).write(
                 to: url,
                 options: [.atomic]
             )
