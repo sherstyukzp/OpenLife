@@ -62,9 +62,9 @@ final class NluEngine {
 #endif
     }
 
-    func predict(_ text: String) -> NluResult? {
+    func predict(_ text: String) async -> NluResult? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, loadIfNeeded() else { return nil }
+        guard !trimmed.isEmpty, await loadIfNeeded() else { return nil }
 #if OPENLIFE_NLU_ORT
         return predictOrt(trimmed)
 #else
@@ -76,15 +76,19 @@ final class NluEngine {
     private func predictOrt(_ text: String) -> NluResult? {
         guard let session, let tokenizer, let labels else { return nil }
         do {
-            let encoded = try tokenizer.encode(input: text)
+            let encoded = NluTokenizerEncoding.encode(text: text, tokenizer: tokenizer)
             let seq = encoded.ids.count
-            let inputIds = encoded.ids.map { Int64($0) }
-            let mask = encoded.attentionMask.map { Int64($0) }
-            let idsData = Data(bytes: inputIds, count: inputIds.count * MemoryLayout<Int64>.size)
-            let maskData = Data(bytes: mask, count: mask.count * MemoryLayout<Int64>.size)
             let shape: [NSNumber] = [1, NSNumber(value: seq)]
-            let idsTensor = try ORTValue(tensorData: idsData as NSData, elementType: .int64, shape: shape)
-            let maskTensor = try ORTValue(tensorData: maskData as NSData, elementType: .int64, shape: shape)
+            let idsData = NSMutableData(
+                bytes: encoded.ids,
+                length: encoded.ids.count * MemoryLayout<Int64>.size
+            )
+            let maskData = NSMutableData(
+                bytes: encoded.mask,
+                length: encoded.mask.count * MemoryLayout<Int64>.size
+            )
+            let idsTensor = try ORTValue(tensorData: idsData, elementType: .int64, shape: shape)
+            let maskTensor = try ORTValue(tensorData: maskData, elementType: .int64, shape: shape)
             let outputs = try session.run(
                 withInputs: ["input_ids": idsTensor, "attention_mask": maskTensor],
                 outputNames: Set(["intent_logits", "slot_logits"]),
@@ -99,7 +103,7 @@ final class NluEngine {
                 : "intent_\(intentIdx)"
             let nTags = labels.tags.count
             let slotRows = try tensorSlotMatrix(slotTensor, tagCount: nTags)
-            let offsets: [(Int, Int)] = encoded.offsets.map { ($0.0, $0.1) }
+            let offsets = encoded.offsets
             var tagStrings: [String] = []
             for row in slotRows {
                 var best = 0
@@ -143,7 +147,7 @@ final class NluEngine {
 #endif
 
     @discardableResult
-    private func loadIfNeeded() -> Bool {
+    private func loadIfNeeded() async -> Bool {
         guard let pack = CommandPackLocator.findLatest(root: modelsRoot) else {
             loadedVersion = nil
             isModelLoaded = false
@@ -167,7 +171,7 @@ final class NluEngine {
             }
             let modelPath = pack.directory.appendingPathComponent(CommandPackLocator.modelFile).path
             session = try ORTSession(env: env, modelPath: modelPath, sessionOptions: nil)
-            tokenizer = try Tokenizer.from(modelFolder: pack.directory)
+            tokenizer = try await AutoTokenizer.from(modelFolder: pack.directory)
             labels = pack.labels
             loadedVersion = pack.version
             isModelLoaded = true
