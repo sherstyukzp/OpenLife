@@ -422,6 +422,7 @@
   </main>
   <script>
     const TOKEN_KEY = "openlife_access_token";
+    const REFRESH_KEY = "openlife_refresh_token";
     const EMAIL_KEY = "openlife_email";
 
     const loginEl = document.getElementById("login");
@@ -438,6 +439,13 @@
     const progressTrack = progressWrap.querySelector(".progress-track");
 
     function token() { return sessionStorage.getItem(TOKEN_KEY); }
+    function refreshToken() { return sessionStorage.getItem(REFRESH_KEY); }
+
+    function setTokens(data, email) {
+      sessionStorage.setItem(TOKEN_KEY, data.access_token);
+      if (data.refresh_token) sessionStorage.setItem(REFRESH_KEY, data.refresh_token);
+      if (email) sessionStorage.setItem(EMAIL_KEY, email);
+    }
 
     function setStatus(el, msg, ok) {
       el.textContent = msg || "";
@@ -498,6 +506,7 @@
 
     function showLogin() {
       sessionStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(REFRESH_KEY);
       sessionStorage.removeItem(EMAIL_KEY);
       appEl.hidden = true;
       siteHeader.hidden = true;
@@ -515,9 +524,38 @@
       if (!res.ok) throw new Error(await readError(res));
       const data = await res.json();
       if (!data.access_token) throw new Error("немає токена");
-      sessionStorage.setItem(TOKEN_KEY, data.access_token);
-      sessionStorage.setItem(EMAIL_KEY, email);
+      setTokens(data, email);
       showApp();
+    }
+
+    async function refreshSession() {
+      const refresh = refreshToken();
+      if (!refresh) return false;
+      const res = await fetch("/v1/auth/refresh", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ refresh_token: refresh }),
+      });
+      if (!res.ok) return false;
+      const data = await res.json();
+      if (!data.access_token) return false;
+      setTokens(data);
+      return true;
+    }
+
+    async function authFetch(url, opts, retry) {
+      opts = opts || {};
+      retry = retry !== false;
+      const headers = Object.assign({}, opts.headers || {}, {
+        authorization: "Bearer " + token(),
+      });
+      const res = await fetch(url, Object.assign({}, opts, { headers: headers }));
+      if (res.status === 401 && retry) {
+        if (await refreshSession()) return authFetch(url, opts, false);
+        showLogin();
+        setStatus(loginStatus, "Сесію закінчено. Увійдіть знову.", false);
+      }
+      return res;
     }
 
     document.getElementById("login-form").addEventListener("submit", async (ev) => {
@@ -548,12 +586,8 @@
     async function loadCatalog() {
       setStatus(catalogStatus, "");
       catalogEl.innerHTML = "<p class=\"empty\">Завантаження…</p>";
-      const res = await fetch("/v1/models", {
-        headers: { authorization: "Bearer " + token() },
-      });
+      const res = await authFetch("/v1/models");
       if (res.status === 401) {
-        showLogin();
-        setStatus(loginStatus, "Сесію закінчено. Увійдіть знову.", false);
         return;
       }
       if (!res.ok) {
@@ -610,13 +644,8 @@
       btn.disabled = true;
       setStatus(catalogStatus, "");
       try {
-        const res = await fetch(path, {
-          method: "DELETE",
-          headers: { authorization: "Bearer " + token() },
-        });
+        const res = await authFetch(path, { method: "DELETE" });
         if (res.status === 401) {
-          showLogin();
-          setStatus(loginStatus, "Сесію закінчено. Увійдіть знову.", false);
           return;
         }
         if (!res.ok) throw new Error(await readError(res));
@@ -649,13 +678,14 @@
           const file = files[i];
           setUploadProgress(i + 1, files.length, file.name);
           setStatus(uploadStatus, "Заливаю " + (i + 1) + "/" + files.length + ": " + file.name, true);
-          const headers = { authorization: "Bearer " + token() };
+          const headers = {};
           if (format) headers["x-openlife-format"] = format;
           if (level) headers["x-openlife-level"] = level;
           if (role) headers["x-openlife-role"] = role;
           const path = "/v1/models/" + encodeURIComponent(kind) + "/" +
             encodeURIComponent(version) + "/" + encodeURIComponent(file.name);
-          const res = await fetch(path, { method: "PUT", headers, body: file });
+          const res = await authFetch(path, { method: "PUT", headers: headers, body: file });
+          if (res.status === 401) return;
           if (!res.ok) throw new Error(file.name + ": " + await readError(res));
         }
         setUploadProgress(0, 0, "");

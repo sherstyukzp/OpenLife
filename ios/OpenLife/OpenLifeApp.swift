@@ -30,7 +30,10 @@ struct OpenLifeApp: App {
                 developerMode: developerMode,
                 mcp: mcp
             )
-                .onAppear(perform: applyLaunchArguments)
+                .onAppear {
+                    AuthRefresh.store = session
+                    applyLaunchArguments()
+                }
         }
     }
 

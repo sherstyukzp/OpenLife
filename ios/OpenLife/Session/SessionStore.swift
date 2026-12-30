@@ -35,6 +35,7 @@ final class SessionStore {
             deviceId = id
         }
         isPaired = KeychainStore.load(account: Self.accessAccount) != nil
+            || KeychainStore.load(account: Self.refreshAccount) != nil
         let args = ProcessInfo.processInfo.arguments
         if args.contains("--ui-testing-connect") {
             KeychainStore.delete(account: Self.accessAccount)

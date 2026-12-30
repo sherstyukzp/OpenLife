@@ -67,6 +67,8 @@ pub struct TokenResponse {
     pub access_token: String,
     pub refresh_token: String,
     pub token_type: String,
+    /// Seconds until the access token expires.
+    pub expires_in: u64,
 }
 
 #[derive(Debug, Serialize, ToSchema)]

@@ -161,6 +161,9 @@ class OpenLifeClient(
     suspend fun login(base: String, body: EmailPasswordBody): TokenResponse =
         post(base, "/v1/auth/token", body, token = null)
 
+    suspend fun refresh(base: String, refreshToken: String): TokenResponse =
+        post(base, "/v1/auth/refresh", RefreshBody(refreshToken), token = null)
+
     suspend fun pairComplete(base: String, body: PairCompleteBody): TokenResponse =
         post(base, "/v1/auth/pair/complete", body, token = null)
 

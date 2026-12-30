@@ -127,7 +127,8 @@ struct APIClient: Sendable {
         baseURL: String,
         path: String,
         token: String,
-        onBytes: (@Sendable (Int64, Int64) -> Void)? = nil
+        onBytes: (@Sendable (Int64, Int64) -> Void)? = nil,
+        allowRefresh: Bool = true
     ) async throws -> URL {
         guard let url = URL(string: baseURL + path) else { throw APIClientError.invalidURL }
         var request = URLRequest(url: url)
@@ -141,6 +142,21 @@ struct APIClient: Sendable {
             (temp, response) = try await session.download(for: request)
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if allowRefresh,
+           AuthRefresh.shouldAttemptRefresh(urlString: url.absoluteString, status: status, hadBearer: true)
+        {
+            let access = try await TokenRefreshGate.shared.accessTokenAfterUnauthorized(
+                client: self,
+                requestURL: url.absoluteString
+            )
+            return try await downloadModel(
+                baseURL: baseURL,
+                path: path,
+                token: access,
+                onBytes: onBytes,
+                allowRefresh: false
+            )
+        }
         guard (200..<300).contains(status) else {
             throw APIClientError.http(status, "HTTP \(status)")
         }
@@ -175,7 +191,8 @@ struct APIClient: Sendable {
         _ urlString: String,
         method: String,
         body: Body?,
-        token: String?
+        token: String?,
+        allowRefresh: Bool = true
     ) async throws -> T {
         guard let url = URL(string: urlString) else { throw APIClientError.invalidURL }
         var request = URLRequest(url: url)
@@ -199,6 +216,15 @@ struct APIClient: Sendable {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 501 {
             throw APIClientError.http(501, "Ще не реалізовано")
+        }
+        if allowRefresh,
+           AuthRefresh.shouldAttemptRefresh(urlString: urlString, status: status, hadBearer: token != nil)
+        {
+            let access = try await TokenRefreshGate.shared.accessTokenAfterUnauthorized(
+                client: self,
+                requestURL: urlString
+            )
+            return try await send(urlString, method: method, body: body, token: access, allowRefresh: false)
         }
         guard (200..<300).contains(status) else {
             if let parsed = try? JSONDecoder().decode(APIErrorBody.self, from: data) {

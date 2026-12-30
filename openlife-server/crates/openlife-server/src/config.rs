@@ -2,12 +2,19 @@ use anyhow::{bail, Result};
 use openlife_core::DEFAULT_BIND;
 use std::path::{Path, PathBuf};
 
+/// Same ballpark as tacticmap-server access TTL (30 days).
+pub const DEFAULT_ACCESS_TOKEN_SECS: u64 = 60 * 60 * 24 * 30;
+/// Same ballpark as tacticmap-server refresh TTL (90 days). Refresh is rotated on use.
+pub const DEFAULT_REFRESH_TOKEN_SECS: u64 = 60 * 60 * 24 * 90;
+
 #[derive(Debug, Clone)]
 pub struct Config {
     pub bind_addr: String,
     pub data_dir: PathBuf,
     pub secret_key: String,
     pub mdns: bool,
+    pub access_token_secs: u64,
+    pub refresh_token_secs: u64,
 }
 
 impl Config {
@@ -28,6 +35,8 @@ impl Config {
             data_dir,
             secret_key,
             mdns,
+            access_token_secs: env_secs("ACCESS_TOKEN_SECS", DEFAULT_ACCESS_TOKEN_SECS),
+            refresh_token_secs: env_secs("REFRESH_TOKEN_SECS", DEFAULT_REFRESH_TOKEN_SECS),
         })
     }
 
@@ -59,6 +68,16 @@ impl Config {
             data_dir: dir.to_path_buf(),
             secret_key: secret.into(),
             mdns: false,
+            access_token_secs: DEFAULT_ACCESS_TOKEN_SECS,
+            refresh_token_secs: DEFAULT_REFRESH_TOKEN_SECS,
         }
     }
+}
+
+fn env_secs(name: &str, default: u64) -> u64 {
+    std::env::var(name)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|&n| n >= 1)
+        .unwrap_or(default)
 }
