@@ -32,7 +32,10 @@ impl SyncEventType {
 #[serde(rename_all = "snake_case")]
 pub enum MutationStatus {
     Accepted,
+    /// Someone else changed or deleted the entity after `base_version`.
     Conflicted,
+    /// The record itself is invalid; the rest of the batch still applies. See `PushResult::error`.
+    Rejected,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -64,6 +67,10 @@ pub struct PushRequest {
     pub device_id: String,
     #[serde(default)]
     pub mutation_id: String,
+    /// The client's pull cursor before this push. With it `PushResponse::sync_version` never skips
+    /// changes of other devices that the client has not pulled yet.
+    #[serde(default)]
+    pub since_version: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -71,11 +78,15 @@ pub struct PushResult {
     pub client_id: String,
     pub status: MutationStatus,
     pub server_version: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PushResponse {
+    /// Same order as the pushed records.
     pub results: Vec<PushResult>,
+    /// Safe pull cursor: every change after it that the client may not have seen comes with the next pull.
     pub sync_version: i64,
 }
 

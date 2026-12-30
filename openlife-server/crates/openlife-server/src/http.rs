@@ -76,6 +76,10 @@ impl From<sqlx::Error> for AppError {
     fn from(err: sqlx::Error) -> Self {
         match err {
             sqlx::Error::RowNotFound => AppError::NotFound("Не знайдено".into()),
+            sqlx::Error::Database(e) if e.is_unique_violation() => AppError::Conflict {
+                message: "Такий запис уже є".into(),
+                details: None,
+            },
             other => {
                 tracing::error!(error = %other, "sqlx");
                 AppError::Internal("Помилка бази даних".into())
@@ -106,7 +110,7 @@ pub struct ListQuery {
     pub archived: bool,
 }
 
-fn default_limit() -> i64 {
+pub(crate) fn default_limit() -> i64 {
     100
 }
 

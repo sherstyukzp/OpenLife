@@ -1,6 +1,15 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+/// Tells a missing field (`None`) from an explicit `null` (`Some(None)`).
+fn nullable<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct HealthResponse {
     pub status: String,
@@ -139,12 +148,19 @@ pub struct ProjectCreate {
     pub sort_order: Option<i64>,
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+/// A missing field keeps its value; `null` clears it.
+#[derive(Debug, Default, Deserialize, ToSchema)]
 pub struct ProjectPatch {
     pub name: Option<String>,
-    pub icon_name: Option<String>,
-    pub color_name: Option<String>,
-    pub notes: Option<String>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<String>)]
+    pub icon_name: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<String>)]
+    pub color_name: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<String>)]
+    pub notes: Option<Option<String>>,
     pub is_favorite: Option<bool>,
     pub sort_order: Option<i64>,
     pub is_archived: Option<bool>,
@@ -184,24 +200,39 @@ pub struct GoalCreate {
     pub project_client_id: Option<String>,
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+/// A missing field keeps its value; `null` clears it.
+#[derive(Debug, Default, Deserialize, ToSchema)]
 pub struct GoalPatch {
     pub name: Option<String>,
-    pub notes: Option<String>,
-    pub icon_name: Option<String>,
-    pub color_name: Option<String>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<String>)]
+    pub notes: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<String>)]
+    pub icon_name: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<String>)]
+    pub color_name: Option<Option<String>>,
     pub status: Option<String>,
-    pub start_date: Option<String>,
-    pub target_date: Option<String>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<String>)]
+    pub start_date: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<String>)]
+    pub target_date: Option<Option<String>>,
     pub progress_type: Option<String>,
     pub progress_start_value: Option<f64>,
     pub progress_target_value: Option<f64>,
     pub progress_current_value: Option<f64>,
-    pub progress_label: Option<String>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<String>)]
+    pub progress_label: Option<Option<String>>,
     pub is_favorite: Option<bool>,
     pub sort_order: Option<i64>,
     pub is_archived: Option<bool>,
-    pub project_client_id: Option<String>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<String>)]
+    pub project_client_id: Option<Option<String>>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -365,27 +396,45 @@ pub struct TaskCreate {
     pub scheduled_date: Option<String>,
     pub start_time: Option<String>,
     pub end_time: Option<String>,
+    pub completed_at: Option<String>,
     pub is_inbox: Option<bool>,
     pub sort_order: Option<i64>,
     pub project_client_id: Option<String>,
     pub goal_client_id: Option<String>,
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+/// A missing field keeps its value; `null` clears it.
+#[derive(Debug, Default, Deserialize, ToSchema)]
 pub struct TaskPatch {
     pub title: Option<String>,
-    pub notes: Option<String>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<String>)]
+    pub notes: Option<Option<String>>,
     pub priority: Option<i64>,
-    pub due_date: Option<String>,
-    pub scheduled_date: Option<String>,
-    pub start_time: Option<String>,
-    pub end_time: Option<String>,
-    pub completed_at: Option<String>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<String>)]
+    pub due_date: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<String>)]
+    pub scheduled_date: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<String>)]
+    pub start_time: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<String>)]
+    pub end_time: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<String>)]
+    pub completed_at: Option<Option<String>>,
     pub is_inbox: Option<bool>,
     pub sort_order: Option<i64>,
     pub is_archived: Option<bool>,
-    pub project_client_id: Option<String>,
-    pub goal_client_id: Option<String>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<String>)]
+    pub project_client_id: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<String>)]
+    pub goal_client_id: Option<Option<String>>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -667,4 +716,65 @@ pub struct UserMeResponse {
     pub display_name: Option<String>,
     pub role: String,
     pub created_at: String,
+}
+
+fn set<T>(value: Option<T>) -> Option<Option<T>> {
+    value.map(Some)
+}
+
+impl From<ProjectCreate> for ProjectPatch {
+    fn from(b: ProjectCreate) -> Self {
+        Self {
+            name: Some(b.name),
+            icon_name: set(b.icon_name),
+            color_name: set(b.color_name),
+            notes: set(b.notes),
+            is_favorite: b.is_favorite,
+            sort_order: b.sort_order,
+            is_archived: None,
+        }
+    }
+}
+
+impl From<GoalCreate> for GoalPatch {
+    fn from(b: GoalCreate) -> Self {
+        Self {
+            name: Some(b.name),
+            notes: set(b.notes),
+            icon_name: set(b.icon_name),
+            color_name: set(b.color_name),
+            status: b.status,
+            start_date: set(b.start_date),
+            target_date: set(b.target_date),
+            progress_type: b.progress_type,
+            progress_start_value: b.progress_start_value,
+            progress_target_value: b.progress_target_value,
+            progress_current_value: b.progress_current_value,
+            progress_label: set(b.progress_label),
+            is_favorite: b.is_favorite,
+            sort_order: b.sort_order,
+            is_archived: None,
+            project_client_id: set(b.project_client_id),
+        }
+    }
+}
+
+impl From<TaskCreate> for TaskPatch {
+    fn from(b: TaskCreate) -> Self {
+        Self {
+            title: Some(b.title),
+            notes: set(b.notes),
+            priority: b.priority,
+            due_date: set(b.due_date),
+            scheduled_date: set(b.scheduled_date),
+            start_time: set(b.start_time),
+            end_time: set(b.end_time),
+            completed_at: set(b.completed_at),
+            is_inbox: b.is_inbox,
+            sort_order: b.sort_order,
+            is_archived: None,
+            project_client_id: set(b.project_client_id),
+            goal_client_id: set(b.goal_client_id),
+        }
+    }
 }

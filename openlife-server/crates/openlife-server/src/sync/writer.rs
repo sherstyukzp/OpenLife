@@ -2,10 +2,10 @@ use crate::http::AppError;
 use crate::util::now;
 use openlife_core::SyncEventType;
 use serde_json::Value;
-use sqlx::{Sqlite, Transaction};
+use sqlx::SqliteConnection;
 
 pub async fn record(
-    tx: &mut Transaction<'_, Sqlite>,
+    conn: &mut SqliteConnection,
     user_id: &str,
     device_id: Option<&str>,
     entity_type: &str,
@@ -30,7 +30,7 @@ pub async fn record(
     .bind(payload.to_string())
     .bind(mutation_id)
     .bind(&ts)
-    .execute(&mut **tx)
+    .execute(conn)
     .await?;
     Ok(res.last_insert_rowid())
 }

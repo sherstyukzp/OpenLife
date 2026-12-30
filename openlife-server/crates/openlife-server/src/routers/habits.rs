@@ -79,6 +79,26 @@ async fn fetch(state: &AppState, user_id: &str, client_id: &str) -> Result<Habit
     .ok_or_else(|| AppError::NotFound("Не знайдено".into()))
 }
 
+/// Version and sync payload of the entity as it stands inside a transaction.
+pub(super) async fn snapshot(
+    conn: &mut sqlx::SqliteConnection,
+    user_id: &str,
+    client_id: &str,
+) -> Result<(i64, serde_json::Value), AppError> {
+    let row = sqlx::query_as::<_, HabitRow>(&format!(
+        "SELECT {COLS} FROM habits WHERE user_id = ? AND client_id = ?"
+    ))
+    .bind(user_id)
+    .bind(client_id)
+    .fetch_one(conn)
+    .await?;
+    let version = row.version;
+    Ok((
+        version,
+        serde_json::to_value(to_resp(row)).unwrap_or(json!({})),
+    ))
+}
+
 async fn list(
     State(state): State<AppState>,
     user: AuthUser,
