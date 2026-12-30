@@ -67,7 +67,7 @@ final class DeveloperModeStore {
         migrateLegacyLog()
     }
 
-    static var defaultReportsURL: URL {
+    nonisolated static var defaultReportsURL: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("OpenLife/reports.json")
     }
