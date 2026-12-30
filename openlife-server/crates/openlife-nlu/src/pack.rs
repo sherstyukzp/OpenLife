@@ -36,6 +36,24 @@ struct Lineage {
     app: Option<String>,
 }
 
+fn lineage_app_ok(dir: &Path) -> bool {
+    let lineage = dir.join(LINEAGE_FILE);
+    if !lineage.is_file() {
+        return true;
+    }
+    let Ok(text) = std::fs::read_to_string(&lineage) else {
+        return true;
+    };
+    let Ok(parsed) = serde_json::from_str::<Lineage>(&text) else {
+        return true;
+    };
+    parsed
+        .app
+        .as_deref()
+        .map(|app| app == "openlife")
+        .unwrap_or(true)
+}
+
 #[derive(Debug, Deserialize)]
 struct ReleaseRecord {
     kind: String,
@@ -51,7 +69,7 @@ pub fn find_latest_command_pack(root: &Path) -> Result<CommandPack, PackError> {
     let mut candidates: Vec<PathBuf> = std::fs::read_dir(&command_root)?
         .filter_map(|e| e.ok())
         .map(|e| e.path())
-        .filter(|p| p.is_dir())
+        .filter(|p| p.is_dir() && lineage_app_ok(p))
         .collect();
     candidates.sort();
     let version_dir = candidates.last().ok_or(PackError::Missing)?;

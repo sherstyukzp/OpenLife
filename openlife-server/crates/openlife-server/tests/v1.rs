@@ -905,6 +905,108 @@ async fn registered_user_deletes_command_model_file_and_version() {
     assert_eq!(status, StatusCode::NOT_FOUND, "{missing:?}");
 }
 
+#[tokio::test]
+async fn command_latest_is_single_newest_version_in_catalog() {
+    let app = app().await;
+    let (status, tokens) = post(
+        &app,
+        "/v1/auth/register",
+        None,
+        json!({"email":"latest@home.local","password":"secret1"}),
+    )
+    .await;
+    assert_eq!(status, 200, "{tokens:?}");
+    let access = tokens["access_token"].as_str().unwrap();
+
+    let (status, _) = put_bytes(
+        &app,
+        "/v1/models/command/light_2026.12.29/nlu.int8.onnx",
+        access,
+        b"older-pack",
+        &[("x-openlife-format", "7"), ("x-openlife-level", "1")],
+    )
+    .await;
+    assert_eq!(status, 200);
+
+    let (status, uploaded) = put_bytes(
+        &app,
+        "/v1/models/command/light_2026.12.30.0217/nlu.int8.onnx",
+        access,
+        b"newer-pack",
+        &[("x-openlife-format", "7")],
+    )
+    .await;
+    assert_eq!(status, 200, "{uploaded:?}");
+    assert_eq!(uploaded["version"], "light_2026.12.30.0217");
+    assert_eq!(uploaded["latest"], true);
+
+    let (status, list) = get_auth(&app, "/v1/models", access).await;
+    assert_eq!(status, 200, "{list:?}");
+    let models = list["models"].as_array().unwrap();
+    assert_eq!(models.len(), 2);
+    let latest: Vec<&str> = models
+        .iter()
+        .filter(|m| m["latest"] == true)
+        .map(|m| m["version"].as_str().unwrap())
+        .collect();
+    assert_eq!(latest, vec!["light_2026.12.30.0217"]);
+}
+
+#[tokio::test]
+async fn command_catalog_hides_non_openlife_lineage() {
+    let app = app().await;
+    let (status, tokens) = post(
+        &app,
+        "/v1/auth/register",
+        None,
+        json!({"email":"lineage@home.local","password":"secret1"}),
+    )
+    .await;
+    assert_eq!(status, 200, "{tokens:?}");
+    let access = tokens["access_token"].as_str().unwrap();
+
+    let (status, _) = put_bytes(
+        &app,
+        "/v1/models/command/light_2026.12.30.0217/nlu.int8.onnx",
+        access,
+        b"openlife-pack",
+        &[("x-openlife-format", "7")],
+    )
+    .await;
+    assert_eq!(status, 200);
+
+    let (status, _) = put_bytes(
+        &app,
+        "/v1/models/command/other_app_pack/nlu.int8.onnx",
+        access,
+        b"other-pack",
+        &[("x-openlife-format", "7")],
+    )
+    .await;
+    assert_eq!(status, 200);
+
+    let (status, _) = put_bytes(
+        &app,
+        "/v1/models/command/other_app_pack/lineage.json",
+        access,
+        br#"{"format":7,"app":"tacticmap"}"#,
+        &[],
+    )
+    .await;
+    assert_eq!(status, 200);
+
+    let (status, list) = get_auth(&app, "/v1/models", access).await;
+    assert_eq!(status, 200, "{list:?}");
+    let versions: Vec<&str> = list["models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["version"].as_str().unwrap())
+        .collect();
+    assert!(versions.contains(&"light_2026.12.30.0217"));
+    assert!(!versions.contains(&"other_app_pack"));
+}
+
 async fn delete_auth(app: &axum::Router, uri: &str, token: Option<&str>) -> (StatusCode, Value) {
     let mut builder = axum::http::Request::builder().method("DELETE").uri(uri);
     if let Some(token) = token {

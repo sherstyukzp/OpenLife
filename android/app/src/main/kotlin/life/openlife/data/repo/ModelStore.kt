@@ -70,7 +70,10 @@ class ModelStore(
                 }
                 return@withContext
             }
-            pending.forEach { install(it, base, token) }
+            pending.forEach { release ->
+                install(release, base, token)
+                pruneOtherVersions(release)
+            }
             local.value = loadInstalled()
             onInstalled?.invoke()
             last.value = "Оновлено моделей: ${pending.size}"
@@ -124,6 +127,16 @@ class ModelStore(
             dest.outputStream().use { out ->
                 resp.body?.byteStream()?.copyTo(out)
             }
+        }
+    }
+
+    /** Drop stale command packs after sync; keep multiple voice roles side by side. */
+    private fun pruneOtherVersions(release: ModelRelease) {
+        if (release.kind != "command") return
+        val kindDir = File(root, release.kind)
+        if (!kindDir.isDirectory) return
+        kindDir.listFiles()?.filter { it.isDirectory && it.name != release.version }?.forEach { stale ->
+            stale.deleteRecursively()
         }
     }
 

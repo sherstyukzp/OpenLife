@@ -16,11 +16,14 @@ use http_body_util::BodyExt;
 use openlife_core::MAX_MODEL_BYTES;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::path::{Path as FsPath, PathBuf};
 use tokio::io::AsyncWriteExt;
 
 const CATALOG_FILE: &str = "catalog.json";
+const LINEAGE_FILE: &str = "lineage.json";
+const OPENLIFE_APP: &str = "openlife";
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -96,7 +99,9 @@ async fn list_models(
     _user: AuthUser,
 ) -> Result<Json<ModelCatalog>, AppError> {
     let _guard = state.artifacts.lock().await;
-    let mut catalog = load_catalog(&state.config.models_dir()).await?;
+    let root = state.config.models_dir();
+    let mut catalog = load_catalog(&root).await?;
+    filter_client_command_releases(&root, &mut catalog).await?;
     mark_latest(&mut catalog);
     Ok(Json(catalog))
 }
@@ -517,34 +522,91 @@ fn upsert_file(
 }
 
 fn mark_latest(catalog: &mut ModelCatalog) {
-    let mut best: HashMap<String, (String, String)> = HashMap::new();
-    for release in &catalog.models {
+    let mut best: HashMap<String, usize> = HashMap::new();
+    for (idx, release) in catalog.models.iter().enumerate() {
         let slot = slot_key(release);
-        let stamp = release.updated_at.clone();
-        match best.get(&slot) {
-            Some((_, prev)) if prev.as_str() >= stamp.as_str() => {}
-            _ => {
-                best.insert(slot, (release.version.clone(), stamp));
-            }
+        let replace = match best.get(&slot) {
+            None => true,
+            Some(&prev_idx) => release_is_newer(&catalog.models[prev_idx], release),
+        };
+        if replace {
+            best.insert(slot, idx);
         }
     }
     for release in &mut catalog.models {
-        let slot = slot_key(release);
-        release.latest = best
-            .get(&slot)
-            .map(|(version, _)| version == &release.version)
-            .unwrap_or(false);
+        release.latest = false;
+    }
+    for idx in best.values() {
+        catalog.models[*idx].latest = true;
     }
 }
 
+/// One latest command release for clients; voice still splits by role.
 fn slot_key(release: &ModelRelease) -> String {
-    if let Some(level) = release.level {
-        format!("{}:level:{level}", release.kind)
-    } else if let Some(role) = &release.role {
+    if release.kind == ModelKind::Command.as_str() {
+        return ModelKind::Command.as_str().into();
+    }
+    if let Some(role) = &release.role {
         format!("{}:role:{role}", release.kind)
     } else {
         release.kind.clone()
     }
+}
+
+/// Prefer newer OpenLife version ids (`light_…`, `parakeet_…`), then `updated_at`.
+fn release_is_newer(current: &ModelRelease, candidate: &ModelRelease) -> bool {
+    match version_sort_key(&current.version).cmp(&version_sort_key(&candidate.version)) {
+        Ordering::Less => true,
+        Ordering::Greater => false,
+        Ordering::Equal => current.updated_at < candidate.updated_at,
+    }
+}
+
+fn version_sort_key(version: &str) -> &str {
+    version
+}
+
+#[derive(Debug, Deserialize)]
+struct LineageMeta {
+    app: Option<String>,
+}
+
+async fn filter_client_command_releases(
+    root: &FsPath,
+    catalog: &mut ModelCatalog,
+) -> Result<(), AppError> {
+    let mut keep = Vec::with_capacity(catalog.models.len());
+    for release in catalog.models.drain(..) {
+        if release.kind != ModelKind::Command.as_str() {
+            keep.push(release);
+            continue;
+        }
+        if command_release_visible(root, &release).await? {
+            keep.push(release);
+        }
+    }
+    catalog.models = keep;
+    Ok(())
+}
+
+async fn command_release_visible(root: &FsPath, release: &ModelRelease) -> Result<bool, AppError> {
+    let lineage = root
+        .join(ModelKind::Command.as_str())
+        .join(&release.version)
+        .join(LINEAGE_FILE);
+    if !lineage.is_file() {
+        return Ok(true);
+    }
+    let bytes = tokio::fs::read(&lineage)
+        .await
+        .map_err(|e| AppError::Internal(e.to_string()))?;
+    let parsed: LineageMeta = serde_json::from_slice(&bytes)
+        .map_err(|e| AppError::Internal(format!("lineage.json: {e}")))?;
+    Ok(parsed
+        .app
+        .as_deref()
+        .map(|app| app == OPENLIFE_APP)
+        .unwrap_or(true))
 }
 
 fn file_path(root: &FsPath, kind: ModelKind, version: &str, filename: &str) -> PathBuf {
