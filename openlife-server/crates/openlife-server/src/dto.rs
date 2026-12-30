@@ -765,6 +765,11 @@ pub struct UserMeResponse {
     pub created_at: String,
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct UserMePatch {
+    pub display_name: Option<String>,
+}
+
 fn set<T>(value: Option<T>) -> Option<Option<T>> {
     value.map(Some)
 }

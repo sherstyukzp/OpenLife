@@ -14,6 +14,7 @@ struct ChannelWorkspaceView: View {
     @State private var sending = false
     @State private var engine = ChatEngine(nlu: NluEngine.shared)
     @State private var isDraftDictated = false
+    @State private var showingProviders = false
     @Bindable private var speech = SpeechStore.shared
 
     var body: some View {
@@ -70,6 +71,16 @@ struct ChannelWorkspaceView: View {
             }
         }
         .id(channel.clientId)
+        .sheet(isPresented: $showingProviders) {
+            NavigationStack {
+                LLMProvidersView(llm: llm, session: session, sync: sync)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Закрити") { showingProviders = false }
+                        }
+                    }
+            }
+        }
         .alert(
             "Чи була відповідь правильною?",
             isPresented: developerFeedbackBinding,
@@ -119,12 +130,20 @@ struct ChannelWorkspaceView: View {
     }
 
     private var composer: some View {
-        ChannelComposer(
-            draft: $draft,
-            sending: sending,
-            onSend: { Task { await send() } },
-            onDictated: { isDraftDictated = true }
-        )
+        VStack(spacing: 0) {
+            ChatAssistantPicker(
+                llm: llm,
+                hostReachable: sync.hostReachable,
+                isPaired: session.isPaired,
+                onAddProvider: { showingProviders = true }
+            )
+            ChannelComposer(
+                draft: $draft,
+                sending: sending,
+                onSend: { Task { await send() } },
+                onDictated: { isDraftDictated = true }
+            )
+        }
         .onChange(of: draft) { _, text in
             if text.isEmpty { isDraftDictated = false }
         }
@@ -176,7 +195,10 @@ struct ChannelWorkspaceView: View {
             developerMode.offerReview(
                 userText: text,
                 assistantText: result.reply,
-                mode: snapshot.mode
+                mode: snapshot.mode,
+                nlu: result.nlu,
+                commandModel: engine.nlu?.packVersion,
+                isVoice: dictated
             )
             if dictated {
                 speech.speakReply(ChatMessageDisplay.visibleText(result.reply, showWireFormat: false))

@@ -51,6 +51,11 @@ final class NluEngine {
 #endif
     }
 
+    /// Installed command-pack version shown in developer reports.
+    var packVersion: String? {
+        CommandPackLocator.findLatest(root: modelsRoot)?.version
+    }
+
     /// User-facing hint for Settings → Моделі.
     var runtimeStatus: String {
 #if OPENLIFE_NLU_ORT

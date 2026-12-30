@@ -51,14 +51,6 @@ struct CommandModelsView: View {
                         onDownload: { attemptDownload(item) },
                         onDelete: { models.delete(release: item) }
                     )
-                    if models.installed(for: item) != nil, !active, !models.needsDownload(item) {
-                        Button("Використати") {
-                            Task {
-                                await NluEngine.shared.invalidate()
-                                await NluEngine.shared.refreshRuntime()
-                            }
-                        }
-                    }
                 }
                 .onDelete { _ in
                     models.delete(release: release)

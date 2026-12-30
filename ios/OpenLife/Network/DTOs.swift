@@ -56,6 +56,14 @@ struct UserMeResponse: Decodable, Equatable {
     }
 }
 
+struct UserMePatch: Encodable, Equatable {
+    var displayName: String
+
+    enum CodingKeys: String, CodingKey {
+        case displayName = "display_name"
+    }
+}
+
 private struct FlexibleKey: CodingKey {
     var stringValue: String
     var intValue: Int? { nil }

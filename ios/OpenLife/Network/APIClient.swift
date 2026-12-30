@@ -43,6 +43,15 @@ struct APIClient: Sendable {
         try await get(baseURL + "/v1/users/me", token: token)
     }
 
+    func patchUsersMe(baseURL: String, token: String, displayName: String) async throws -> UserMeResponse {
+        try await send(
+            baseURL + "/v1/users/me",
+            method: "PATCH",
+            body: UserMePatch(displayName: displayName),
+            token: token
+        )
+    }
+
     func listApiKeys(baseURL: String, token: String) async throws -> [ApiKeyListItem] {
         try await get(baseURL + "/v1/auth/api-keys", token: token)
     }
@@ -114,12 +123,23 @@ struct APIClient: Sendable {
         try await get(baseURL + "/v1/models", token: token)
     }
 
-    func downloadModel(baseURL: String, path: String, token: String) async throws -> URL {
+    func downloadModel(
+        baseURL: String,
+        path: String,
+        token: String,
+        onBytes: (@Sendable (Int64, Int64) -> Void)? = nil
+    ) async throws -> URL {
         guard let url = URL(string: baseURL + path) else { throw APIClientError.invalidURL }
         var request = URLRequest(url: url)
         request.timeoutInterval = 600
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let (temp, response) = try await session.download(for: request)
+        let (temp, response): (URL, URLResponse)
+        if let onBytes {
+            let delegate = ByteDownloadProgress(onBytes)
+            (temp, response) = try await session.download(for: request, delegate: delegate)
+        } else {
+            (temp, response) = try await session.download(for: request)
+        }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             throw APIClientError.http(status, "HTTP \(status)")

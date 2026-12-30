@@ -374,3 +374,13 @@ final class UserMeResponseTests: XCTestCase {
     }
 }
 
+final class UserMePatchTests: XCTestCase {
+    func testEncodesDisplayNameSnakeCase() throws {
+        let json = try JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(UserMePatch(displayName: "Ярослав"))
+        ) as! [String: Any]
+        XCTAssertEqual(json["display_name"] as? String, "Ярослав")
+        XCTAssertNil(json["displayName"])
+    }
+}
+
