@@ -9,30 +9,26 @@ struct DeveloperReportsView: View {
     @State private var copies = 0
 
     var body: some View {
-        List {
-            if developerMode.isEnabled {
-                diagnosticsSection
-            }
-            ForEach(developerMode.reports) { report in
-                DeveloperReportRow(report: report)
-            }
-            .onDelete { offsets in
-                developerMode.remove(Set(offsets.map { developerMode.reports[$0].id }))
-            }
-        }
-        .overlay {
+        Group {
             if developerMode.reports.isEmpty {
                 ContentUnavailableView {
                     Label("Немає помилкових відповідей", systemImage: "checkmark.bubble")
                 } description: {
                     Text("Коли після відповіді моделі натискаєте «Ні», запит з’являється тут.")
                 }
+            } else {
+                List {
+                    ForEach(developerMode.reports) { report in
+                        DeveloperReportRow(report: report)
+                    }
+                    .onDelete(perform: deleteReports)
+                }
             }
         }
         .navigationTitle("Помилкові відповіді")
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                if developerMode.isEnabled || !developerMode.reports.isEmpty {
+                if !developerMode.reports.isEmpty {
                     Button("Копіювати", systemImage: "doc.on.doc") {
                         let bundle = developerMode.exportBundle()
                         UIPasteboard.general.string = String(
@@ -59,31 +55,11 @@ struct DeveloperReportsView: View {
         .onAppear { developerMode.load() }
     }
 
-    private var diagnosticsSection: some View {
-        Section {
-            if OpenLifeDiagnostics.lines.isEmpty {
-                Text("Події з’являться після завантаження моделі або чату «На пристрої».")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(Array(OpenLifeDiagnostics.lines.prefix(40).enumerated()), id: \.offset) { _, line in
-                    Text(verbatim: line)
-                        .font(.caption2.monospaced())
-                        .textSelection(.enabled)
-                }
-            }
-            Button("Копіювати журнал", systemImage: "doc.on.doc") {
-                UIPasteboard.general.string = OpenLifeDiagnostics.copyText()
-                copies += 1
-            }
-            Button("Очистити журнал", systemImage: "trash", role: .destructive) {
-                OpenLifeDiagnostics.clear()
-            }
-        } header: {
-            Text("Журнал NLU / моделей")
-        } footer: {
-            Text("У Xcode Console: фільтр підсистеми com.ukropsoft.OpenLife або категорії NLU / Models / Chat.")
-        }
+    private func deleteReports(at offsets: IndexSet) {
+        let ids = Set(offsets.compactMap { index in
+            developerMode.reports.indices.contains(index) ? developerMode.reports[index].id : nil
+        })
+        developerMode.remove(ids)
     }
 }
 

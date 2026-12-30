@@ -1,7 +1,7 @@
 import Foundation
 import os
 
-/// Structured NLU / model-store diagnostics for Console and Developer Mode export.
+/// Structured NLU / model-store diagnostics for Xcode Console and report export.
 @MainActor
 enum OpenLifeDiagnostics {
   static let subsystem = "com.ukropsoft.OpenLife"
@@ -33,14 +33,6 @@ enum OpenLifeDiagnostics {
     if token.count <= 8 { return "<redacted>" }
     let prefix = token.prefix(4)
     return "\(prefix)…(\(token.count) chars)"
-  }
-
-  static func copyText() -> String {
-    lines.reversed().joined(separator: "\n")
-  }
-
-  static func clear() {
-    lines = []
   }
 
   enum Category: String, Sendable {
