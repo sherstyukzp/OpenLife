@@ -69,18 +69,18 @@ final class TokenRefreshTests: XCTestCase {
         var client = APIClient()
         client.session = URLSession(configuration: config)
 
-        let store = await MainActor.run {
+        let store = await MainActor.run { () -> FakeTokenStore in
             let store = FakeTokenStore(access: "expired", refresh: "refresh-1")
             AuthRefresh.store = store
-            store
+            return store
         }
 
         let me = try await client.usersMe(baseURL: "http://127.0.0.1:8787", token: "expired")
         XCTAssertEqual(me.email, "a@b.c")
-        let persisted = await MainActor.run {
+        let persisted = await MainActor.run { () -> (String?, String?) in
             let tokens = (store.accessToken, store.refreshToken)
             AuthRefresh.store = nil
-            tokens
+            return tokens
         }
         XCTAssertEqual(persisted.0, "new-access")
         XCTAssertEqual(persisted.1, "new-refresh")
