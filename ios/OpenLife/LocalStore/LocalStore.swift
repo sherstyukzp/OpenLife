@@ -8,6 +8,7 @@ final class LocalStore {
     let db: SQLiteDatabase
     private(set) var tasks: [LocalTask] = []
     private(set) var lifeEntities: [LocalLifeEntity] = []
+    func replaceLifeEntities(_ entities: [LocalLifeEntity]) { lifeEntities = entities }
     var folders: [LocalFolder] = []
     var channels: [LocalChannel] = []
     var channelMessages: [LocalMessage] = []

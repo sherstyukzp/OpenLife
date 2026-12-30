@@ -96,7 +96,7 @@ extension LocalStore {
             ORDER BY created_at
             """
         )
-        lifeEntities = rows.compactMap { row in
+        replaceLifeEntities(rows.compactMap { row in
             guard let kind = ChatEntityKind(rawValue: row.required("entity_type")) else { return nil }
             let clientId = row.required("client_id")
             let status: MutationSyncStatus
@@ -119,7 +119,7 @@ extension LocalStore {
                 baseVersion: row.int("base_version"),
                 syncStatus: status
             )
-        }
+        })
     }
 
     private func createFromChat(_ action: ChatAction) throws {
