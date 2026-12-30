@@ -6,11 +6,12 @@ final class ConnectInviteUITests: XCTestCase {
         app.launchArguments = ["--ui-testing-connect"]
         app.launch()
 
-        XCTAssertTrue(app.navigationBars["Підключення"].waitForExistence(timeout: 6))
-        XCTAssertTrue(app.staticTexts["Адреса сервера"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["OpenLife"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["Сервер"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.textFields["serverAddress"].exists)
         XCTAssertTrue(app.segmentedControls.buttons["Реєстрація"].exists)
         XCTAssertTrue(app.segmentedControls.buttons["Вхід"].exists)
+        app.segmentedControls.buttons["Реєстрація"].tap()
         XCTAssertTrue(app.textFields["Імʼя"].exists || app.textFields["displayName"].exists)
         XCTAssertTrue(app.textFields["Email"].exists || app.textFields["email"].exists)
         XCTAssertTrue(app.secureTextFields["Пароль"].exists || app.secureTextFields["password"].exists)
@@ -35,9 +36,10 @@ final class ConnectInviteUITests: XCTestCase {
         app.launchArguments = ["--ui-testing-connect"]
         app.launch()
 
-        XCTAssertTrue(app.navigationBars["Підключення"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.navigationBars["OpenLife"].waitForExistence(timeout: 6))
         XCTAssertFalse(app.textFields["inviteCode"].exists)
         XCTAssertFalse(app.textFields["Код запрошення"].exists)
+        app.segmentedControls.buttons["Реєстрація"].tap()
         XCTAssertTrue(app.buttons["Зареєструватися"].exists)
     }
 
@@ -46,7 +48,7 @@ final class ConnectInviteUITests: XCTestCase {
         app.launchArguments = ["--ui-testing-connect"]
         app.launch()
 
-        XCTAssertTrue(app.navigationBars["Підключення"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.navigationBars["OpenLife"].waitForExistence(timeout: 6))
         let login = app.segmentedControls.buttons["Вхід"]
         XCTAssertTrue(login.waitForExistence(timeout: 3))
         login.tap()

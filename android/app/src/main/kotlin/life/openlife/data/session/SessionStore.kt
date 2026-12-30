@@ -28,6 +28,7 @@ class SessionStore(context: Context) {
         deviceId = deviceId,
         deviceName = prefs.getString(KEY_DEVICE_NAME, null) ?: android.os.Build.MODEL,
         lanUrl = prefs.getString(KEY_LAN_URL, null) ?: DEFAULT_LAN_URL,
+        offlineOnly = prefs.getBoolean(KEY_OFFLINE_ONLY, false),
         tailscaleUrl = prefs.getString(KEY_TAILSCALE_URL, null).orEmpty(),
         accessToken = prefs.getString(KEY_ACCESS, null),
         refreshToken = prefs.getString(KEY_REFRESH, null),
@@ -58,12 +59,31 @@ class SessionStore(context: Context) {
         prefs.edit()
             .putString(KEY_ACCESS, access)
             .putString(KEY_REFRESH, refresh)
+            .putBoolean(KEY_OFFLINE_ONLY, false)
             .apply()
         publish()
     }
 
     fun clearTokens() {
-        prefs.edit().remove(KEY_ACCESS).remove(KEY_REFRESH).apply()
+        prefs.edit()
+            .remove(KEY_ACCESS)
+            .remove(KEY_REFRESH)
+            .putBoolean(KEY_OFFLINE_ONLY, false)
+            .apply()
+        publish()
+    }
+
+    fun enterOfflineMode() {
+        prefs.edit()
+            .putBoolean(KEY_OFFLINE_ONLY, true)
+            .apply()
+        publish()
+    }
+
+    fun leaveOfflineMode() {
+        prefs.edit()
+            .putBoolean(KEY_OFFLINE_ONLY, false)
+            .apply()
         publish()
     }
 
@@ -90,8 +110,9 @@ class SessionStore(context: Context) {
     }
 
     companion object {
-        const val DEFAULT_LAN_URL = "http://openlife.local:8787"
+        const val DEFAULT_LAN_URL = ""
         private const val PREFS = "openlife_session"
+        private const val KEY_OFFLINE_ONLY = "offline_only"
         private const val KEY_DEVICE_ID = "device_id"
         private const val KEY_DEVICE_NAME = "device_name"
         private const val KEY_LAN_URL = "lan_url"
@@ -129,7 +150,9 @@ data class Session(
     val tailscaleUrl: String,
     val accessToken: String?,
     val refreshToken: String?,
+    val offlineOnly: Boolean,
     val llm: LlmSettings,
 ) {
     val signedIn: Boolean get() = !accessToken.isNullOrBlank()
+    val hasEnteredApp: Boolean get() = signedIn || offlineOnly
 }

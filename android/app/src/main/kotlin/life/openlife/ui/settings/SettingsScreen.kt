@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,18 +39,21 @@ import life.openlife.data.session.LlmSettings
 import life.openlife.data.session.OwnProviderKind
 import life.openlife.data.session.labelUk
 import life.openlife.ui.chrome.OpenLifeScaffold
-import life.openlife.ui.connect.EMULATOR_SERVER_HINT
+import life.openlife.ui.connect.ServerUrlHints
 
 @Composable
 fun SettingsScreen(
     vm: SettingsViewModel,
     onOpenDrawer: () -> Unit,
     onClose: (() -> Unit)? = null,
+    onOpenConnect: () -> Unit = {},
+    signedIn: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val state by vm.ui.collectAsStateWithLifecycle()
     SettingsScreen(
         state = state,
+        signedIn = signedIn,
         onMode = vm::setMode,
         onKind = vm::setKind,
         onApiKey = vm::setApiKey,
@@ -57,6 +61,7 @@ fun SettingsScreen(
         onLanUrl = vm::setLanUrl,
         onTailscaleUrl = vm::setTailscaleUrl,
         onSignOut = vm::signOut,
+        onOpenConnect = onOpenConnect,
         onRefreshModels = vm::refreshModels,
         onOpenDrawer = onOpenDrawer,
         onClose = onClose,
@@ -68,6 +73,7 @@ fun SettingsScreen(
 @Composable
 fun SettingsScreen(
     state: SettingsUiState,
+    signedIn: Boolean,
     onMode: (LlmMode) -> Unit,
     onKind: (OwnProviderKind) -> Unit,
     onApiKey: (String) -> Unit,
@@ -75,6 +81,7 @@ fun SettingsScreen(
     onLanUrl: (String) -> Unit,
     onTailscaleUrl: (String) -> Unit,
     onSignOut: () -> Unit,
+    onOpenConnect: () -> Unit,
     onRefreshModels: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
     onClose: (() -> Unit)? = null,
@@ -104,6 +111,34 @@ fun SettingsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Text("Обліковий запис", style = MaterialTheme.typography.titleMedium)
+            if (signedIn) {
+                Text(
+                    "Увійшли на домашній сервер. Синхронізація доступна, коли хост reachable.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                OutlinedButton(
+                    onClick = onSignOut,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("sign_out"),
+                ) {
+                    Text("Вийти")
+                }
+            } else {
+                Text(
+                    "Локальний режим. Увійдіть або зареєструйтесь, щоб синхронізувати з сервером.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Button(
+                    onClick = onOpenConnect,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("open_account_connect"),
+                ) {
+                    Text("Увійти або зареєструватися")
+                }
+            }
             Text("Сервер", style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(
                 value = state.lanUrl,
@@ -111,9 +146,9 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("settings_server_url"),
-                label = { Text("Адреса сервера") },
-                placeholder = { Text(EMULATOR_SERVER_HINT) },
-                supportingText = { Text("На емуляторі: $EMULATOR_SERVER_HINT") },
+                label = { Text("Адреса в Wi‑Fi / LAN") },
+                placeholder = { Text(ServerUrlHints.LAN_PLACEHOLDER) },
+                supportingText = { Text(ServerUrlHints.lanSupportingText) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             )
@@ -122,18 +157,10 @@ fun SettingsScreen(
                 onValueChange = onTailscaleUrl,
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Tailscale URL") },
-                placeholder = { Text("http://openlife.tailnet.ts.net:8787") },
+                placeholder = { Text(ServerUrlHints.TAILSCALE_PLACEHOLDER) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             )
-            OutlinedButton(
-                onClick = onSignOut,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("sign_out"),
-            ) {
-                Text("Вийти")
-            }
             Text("Моделі", style = MaterialTheme.typography.titleMedium)
             if (state.installedModels.isEmpty()) {
                 Text(

@@ -63,6 +63,12 @@ class ConnectViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ConnectUiState())
 
     fun setLanUrl(value: String) = session.setLanUrl(value)
+    fun setTailscaleUrl(value: String) = session.setTailscaleUrl(value)
+
+    fun enterOfflineMode() {
+        session.enterOfflineMode()
+        message.value = null
+    }
     fun setEmail(value: String) { email.value = value }
     fun setPassword(value: String) { password.value = value }
     fun setPairCode(value: String) { pairCode.value = value }

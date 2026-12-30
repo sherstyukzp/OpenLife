@@ -28,11 +28,13 @@ class FirstRunScreenshotTest {
                     authTab = AuthTab.Login,
                     onAuthTab = {},
                     onServerUrl = {},
+                    onTailscaleUrl = {},
                     onEmail = {},
                     onPassword = {},
                     onPairCode = {},
                     onDisplayName = {},
                     onSubmit = {},
+                    onWorkOffline = {},
                 )
             }
         }

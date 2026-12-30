@@ -8,9 +8,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -23,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -51,6 +57,8 @@ fun AuthTab.actionUk(): String = when (this) {
 fun ConnectScreen(
     vm: ConnectViewModel,
     modifier: Modifier = Modifier,
+    showOfflineEntry: Boolean = true,
+    onDismiss: (() -> Unit)? = null,
 ) {
     val state by vm.ui.collectAsStateWithLifecycle()
     var authTab by rememberSaveable { mutableStateOf(AuthTab.Login) }
@@ -59,6 +67,7 @@ fun ConnectScreen(
         authTab = authTab,
         onAuthTab = { authTab = it },
         onServerUrl = vm::setLanUrl,
+        onTailscaleUrl = vm::setTailscaleUrl,
         onEmail = vm::setEmail,
         onPassword = vm::setPassword,
         onPairCode = vm::setPairCode,
@@ -70,6 +79,8 @@ fun ConnectScreen(
                 AuthTab.Pair -> vm.pair()
             }
         },
+        onWorkOffline = if (showOfflineEntry) vm::enterOfflineMode else null,
+        onDismiss = onDismiss,
         modifier = modifier,
     )
 }
@@ -81,16 +92,26 @@ fun ConnectScreen(
     authTab: AuthTab,
     onAuthTab: (AuthTab) -> Unit,
     onServerUrl: (String) -> Unit,
+    onTailscaleUrl: (String) -> Unit,
     onEmail: (String) -> Unit,
     onPassword: (String) -> Unit,
     onPairCode: (String) -> Unit,
     onDisplayName: (String) -> Unit,
     onSubmit: () -> Unit,
+    onWorkOffline: (() -> Unit)?,
+    onDismiss: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     OpenLifeScaffold(
-        title = "OpenLife",
+        title = if (onDismiss == null) "OpenLife" else "Обліковий запис",
         modifier = modifier.testTag("first_run"),
+        navigationIcon = onDismiss?.let { dismiss ->
+            {
+                IconButton(onClick = dismiss, modifier = Modifier.testTag("close_connect")) {
+                    Icon(Icons.Outlined.Close, contentDescription = "Закрити")
+                }
+            }
+        },
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -100,22 +121,43 @@ fun ConnectScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                "Увійдіть або зареєструйтесь на домашньому сервері.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            if (onDismiss == null) {
+                Text(
+                    "Вітаємо в OpenLife",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Підключіть домашній сервер для синхронізації або працюйте локально на пристрої.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            Text("Сервер", style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(
                 value = state.lanUrl,
                 onValueChange = onServerUrl,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("server_url"),
-                label = { Text("Адреса сервера") },
-                placeholder = { Text(EMULATOR_SERVER_HINT) },
-                supportingText = { Text("На емуляторі: $EMULATOR_SERVER_HINT") },
+                label = { Text("Адреса в Wi‑Fi / LAN") },
+                placeholder = { Text(ServerUrlHints.LAN_PLACEHOLDER) },
+                supportingText = { Text(ServerUrlHints.lanSupportingText) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             )
+            OutlinedTextField(
+                value = state.tailscaleUrl,
+                onValueChange = onTailscaleUrl,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("tailscale_url"),
+                label = { Text("Tailscale (необовʼязково)") },
+                placeholder = { Text(ServerUrlHints.TAILSCALE_PLACEHOLDER) },
+                supportingText = { Text("MagicDNS, той самий /v1 API.") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            )
+            Text("Обліковий запис", style = MaterialTheme.typography.titleMedium)
             SingleChoiceSegmentedButtonRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -162,6 +204,20 @@ fun ConnectScreen(
             }
             state.message?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall)
+            }
+            if (onWorkOffline != null) {
+                OutlinedButton(
+                    onClick = onWorkOffline,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("work_offline"),
+                ) {
+                    Text("Працювати офлайн")
+                }
+                Text(
+                    "Записи лишаються на пристрої. Синхронізація — коли сервер доступний.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
     }
@@ -229,7 +285,7 @@ private fun PairFields(
     onPairCode: (String) -> Unit,
 ) {
     Text(
-        "Другий пристрій того ж користувача — код pairing.",
+        "Другий пристрій того ж користувача — код pairing з CLI на Mac.",
         style = MaterialTheme.typography.bodySmall,
     )
     OutlinedTextField(
@@ -241,5 +297,3 @@ private fun PairFields(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
     )
 }
-
-const val EMULATOR_SERVER_HINT = "http://10.0.2.2:8787"

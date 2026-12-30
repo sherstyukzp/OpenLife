@@ -46,7 +46,7 @@ fun slotsFromTags(
         when (slot) {
             "REF_POINT", "TIME" -> {
                 val existing = slots[slot]
-                val list = when (existing) {
+                val list: MutableList<JsonElement> = when (existing) {
                     is JsonArray -> existing.toMutableList()
                     is JsonPrimitive -> mutableListOf(existing)
                     else -> mutableListOf()

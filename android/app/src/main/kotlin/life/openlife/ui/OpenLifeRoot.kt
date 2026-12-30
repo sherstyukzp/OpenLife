@@ -4,6 +4,7 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -28,22 +29,29 @@ import life.openlife.ui.settings.SettingsViewModel
 enum class Dest {
     Chat,
     Settings,
+    Connect,
 }
 
 @Composable
 fun OpenLifeRoot(container: AppContainer) {
     val session by container.session.session.collectAsStateWithLifecycle()
-    if (!session.signedIn) {
+    if (!session.hasEnteredApp) {
         val vm: ConnectViewModel = viewModel(factory = ConnectViewModel.factory(container))
         ConnectScreen(vm = vm)
         return
     }
-    SignedInApp(container)
+    SignedInApp(container, session.signedIn)
 }
 
 @Composable
-private fun SignedInApp(container: AppContainer) {
+private fun SignedInApp(container: AppContainer, signedIn: Boolean) {
+    val liveSession by container.session.session.collectAsStateWithLifecycle()
     var dest by rememberSaveable { mutableStateOf(Dest.Chat) }
+    LaunchedEffect(liveSession.signedIn, dest) {
+        if (liveSession.signedIn && dest == Dest.Connect) {
+            dest = Dest.Chat
+        }
+    }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val drawerVm: DrawerViewModel = viewModel(factory = DrawerViewModel.factory(container))
@@ -58,6 +66,19 @@ private fun SignedInApp(container: AppContainer) {
     val editingChannel = drawerUi.folders
         .flatMap { it.channels }
         .find { it.id == editingChannelId }
+
+    when (dest) {
+        Dest.Connect -> {
+            val vm: ConnectViewModel = viewModel(factory = ConnectViewModel.factory(container))
+            ConnectScreen(
+                vm = vm,
+                showOfflineEntry = false,
+                onDismiss = { dest = Dest.Settings },
+            )
+            return
+        }
+        Dest.Chat, Dest.Settings -> Unit
+    }
 
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -105,8 +126,11 @@ private fun SignedInApp(container: AppContainer) {
                     vm = vm,
                     onOpenDrawer = openDrawer,
                     onClose = { dest = Dest.Chat },
+                    onOpenConnect = { dest = Dest.Connect },
+                    signedIn = signedIn,
                 )
             }
+            Dest.Connect -> Unit
         }
     }
 

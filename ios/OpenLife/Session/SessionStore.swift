@@ -21,7 +21,7 @@ final class SessionStore {
 
     init() {
         let defaults = UserDefaults.standard
-        lanURL = defaults.string(forKey: Self.lanURLKey) ?? "http://openlife.local:8787"
+        lanURL = defaults.string(forKey: Self.lanURLKey) ?? ""
         tailscaleURL = defaults.string(forKey: Self.tailscaleURLKey) ?? ""
         if let existing = KeychainStore.load(account: Self.deviceAccount), !existing.isEmpty {
             deviceId = existing
