@@ -8,26 +8,48 @@ struct LLMProvidersView: View {
     @State private var editingProfile: LLMProviderProfile?
 
     var body: some View {
-        List {
+        Form {
             Section {
-                Picker("Режим", selection: modeBinding) {
-                    ForEach(InferenceMode.allCases) { mode in
-                        Label(mode.title, systemImage: mode.systemImage).tag(mode)
+                ForEach(InferenceMode.allCases) { mode in
+                    Button {
+                        llm.setMode(mode)
+                    } label: {
+                        HStack(alignment: .top, spacing: 12) {
+                            Image(systemName: mode.systemImage)
+                                .foregroundStyle(.white)
+                                .frame(width: 30, height: 30)
+                                .background(modeTint(mode))
+                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(mode.title)
+                                    .foregroundStyle(.primary)
+                                Text(mode.subtitle)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if llm.mode == mode {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(.tint)
+                            }
+                        }
+                        .padding(.vertical, 4)
                     }
+                    .accessibilityIdentifier("llmMode-\(mode.rawValue)")
                 }
-                .pickerStyle(.inline)
-                .accessibilityIdentifier("llmModePicker")
-                Text(llm.mode.subtitle)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
                 if llm.mode == .lanSidecar {
                     LabeledContent("Sidecar") {
                         Text(lanSidecarLabel)
+                            .font(.caption)
+                            .multilineTextAlignment(.trailing)
                     }
                 }
             } header: {
                 Text("Активний режим")
+            } footer: {
+                Text("Один активний режим, без автоперемикання.")
             }
+            .headerProminence(.increased)
 
             if llm.mode == .ownProvider {
                 Section {
@@ -36,12 +58,11 @@ struct LLMProvidersView: View {
                             editingProfile = profile
                         } label: {
                             HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(profile.displayName)
-                                    Text(profile.kind.title)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
+                                OpenLifeSettingsRow(
+                                    icon: "key.fill",
+                                    title: profile.displayName,
+                                    color: .indigo
+                                )
                                 Spacer()
                                 if llm.activeProfileId == profile.id {
                                     Image(systemName: "checkmark.circle.fill")
@@ -52,15 +73,17 @@ struct LLMProvidersView: View {
                     }
                     .onDelete(perform: deleteProfiles)
 
-                    Button("Додати постачальника") {
+                    Button {
                         let profile = LLMProviderProfile.makeDefault(kind: .openrouter)
                         llm.upsertProfile(profile)
                         llm.setActiveProfile(profile.id)
                         editingProfile = profile
+                    } label: {
+                        OpenLifeSettingsRow(icon: "plus.circle.fill", title: "Додати постачальника", color: .green)
                     }
                     .accessibilityIdentifier("addLLMProvider")
                 } header: {
-                    Text("Постачальники LLM")
+                    Text("Постачальники")
                 }
             }
 
@@ -70,7 +93,7 @@ struct LLMProvidersView: View {
                 }
             }
         }
-        .navigationTitle("Провайдери LLM")
+        .navigationTitle("Постачальник LLM")
         .sheet(item: $editingProfile) { profile in
             LLMProviderEditorView(
                 llm: llm,
@@ -84,11 +107,12 @@ struct LLMProvidersView: View {
         }
     }
 
-    private var modeBinding: Binding<InferenceMode> {
-        Binding(
-            get: { llm.mode },
-            set: { llm.setMode($0) }
-        )
+    private func modeTint(_ mode: InferenceMode) -> Color {
+        switch mode {
+        case .onDevice: return .blue
+        case .lanSidecar: return .green
+        case .ownProvider: return .purple
+        }
     }
 
     private var lanSidecarLabel: String {
@@ -118,44 +142,54 @@ struct LLMProviderEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Назва", text: $profile.displayName)
-                Picker("Вендор", selection: $profile.kind) {
-                    ForEach(OwnProviderKind.allCases) { kind in
-                        Text(kind.title).tag(kind)
+                Section {
+                    TextField("Назва", text: $profile.displayName)
+                    Picker("Вендор", selection: $profile.kind) {
+                        ForEach(OwnProviderKind.allCases) { kind in
+                            Text(kind.title).tag(kind)
+                        }
                     }
+                    TextField("Base URL", text: $profile.baseURL)
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.URL)
+                        .autocorrectionDisabled()
+                    TextField("Модель", text: $profile.model)
+                        .textInputAutocapitalization(.never)
+                } header: {
+                    Text("Параметри")
                 }
-                TextField("Base URL", text: $profile.baseURL)
-                    .textInputAutocapitalization(.never)
-                    .keyboardType(.URL)
-                    .autocorrectionDisabled()
-                TextField("Модель", text: $profile.model)
-                    .textInputAutocapitalization(.never)
-                SecureField(profile.kind.keyPlaceholder, text: $llm.keyDraft)
-                if llm.hasKey(for: profile) {
-                    Text("Ключ збережено в Keychain")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                Section {
+                    SecureField(profile.kind.keyPlaceholder, text: $llm.keyDraft)
+                    if llm.hasKey(for: profile) {
+                        Text("Ключ збережено в Keychain")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Ключ API")
                 }
-                Button("Зберегти") {
-                    llm.setActiveProfile(profile.id)
-                    llm.ownKind = profile.kind
-                    llm.ownBaseURL = profile.baseURL
-                    llm.ownModel = profile.model
-                    llm.upsertProfile(profile)
-                    llm.saveOwnProvider()
-                    Task { await pushKeyToHost() }
-                    dismiss()
-                }
-                if llm.hasKey(for: profile) {
-                    Button("Видалити ключ", role: .destructive) {
+                Section {
+                    Button("Зберегти") {
                         llm.setActiveProfile(profile.id)
-                        llm.removeOwnKey()
+                        llm.ownKind = profile.kind
+                        llm.ownBaseURL = profile.baseURL
+                        llm.ownModel = profile.model
+                        llm.upsertProfile(profile)
+                        llm.saveOwnProvider()
+                        Task { await pushKeyToHost() }
+                        dismiss()
                     }
-                }
-                Button("Використовувати для чату") {
-                    llm.setActiveProfile(profile.id)
-                    llm.setMode(.ownProvider)
-                    dismiss()
+                    if llm.hasKey(for: profile) {
+                        Button("Видалити ключ", role: .destructive) {
+                            llm.setActiveProfile(profile.id)
+                            llm.removeOwnKey()
+                        }
+                    }
+                    Button("Використовувати для чату") {
+                        llm.setActiveProfile(profile.id)
+                        llm.setMode(.ownProvider)
+                        dismiss()
+                    }
                 }
             }
             .navigationTitle("Постачальник LLM")

@@ -58,7 +58,6 @@ struct AppShellView: View {
                 session: session,
                 llm: llm,
                 sync: sync,
-                store: store,
                 developerMode: developerMode,
                 mcp: mcp
             )
@@ -107,6 +106,10 @@ struct AppShellView: View {
         .onAppear(perform: applyLaunchArguments)
         .task {
             await sync.probe(session: session)
+        }
+        .task(id: session.isPaired) {
+            guard session.isPaired else { return }
+            await sync.syncNow(store: store, session: session)
         }
     }
 

@@ -10,9 +10,7 @@ enum NluToChat {
         } else {
             body = actions.map { stubLine($0, catalog: catalog) }.joined(separator: "\n")
         }
-        let wire = wireJSON(actions)
-        let reply = "\(body)\n\n```openlife\n\(wire)\n```"
-        return ChatTurnResult(reply: reply, actions: actions, usedStub: false)
+        return ChatTurnResult(reply: body, actions: actions, usedStub: false)
     }
 
     private static func mapActions(_ nlu: NluResult) -> [ChatAction] {
@@ -46,18 +44,4 @@ enum NluToChat {
             .map(String.init) ?? ""
     }
 
-    private static func wireJSON(_ actions: [ChatAction]) -> String {
-        let ops = actions.map { action -> String in
-            let op: String
-            switch (action.entity, action.verb) {
-            case (.task, .create): op = "create_task"
-            case (.goal, .create): op = "create_goal"
-            case (.task, .list): op = "list_tasks"
-            default: op = "\(action.entity.rawValue)_\(action.verb.rawValue)"
-            }
-            let esc = action.name.replacingOccurrences(of: "\"", with: "\\\"")
-            return #"{"op":"\#(op)","name":"\#(esc)"}"#
-        }
-        return #"{"reply":"ok","actions":[\#(ops.joined(separator: ","))]}"#
-    }
 }

@@ -12,6 +12,7 @@ final class ModelStore {
     private(set) var lastMessage: String?
     private(set) var isPulling = false
     private(set) var installed: [InstalledModel] = []
+    private(set) var remoteReleases: [ModelRelease] = []
 
     struct InstalledModel: Codable, Equatable, Identifiable {
         var kind: String
@@ -42,6 +43,40 @@ final class ModelStore {
         installed = Self.loadInstalled(root: root)
     }
 
+    func refreshRemoteCatalog(baseURL: String?, token: String?) async {
+        guard let baseURL, let token else {
+            remoteReleases = []
+            return
+        }
+        do {
+            let catalog = try await list(baseURL, token)
+            remoteReleases = catalog.models
+        } catch {
+            remoteReleases = []
+        }
+    }
+
+    /// True when the server advertises a newer or hash-mismatched pack for this kind.
+    func updateAvailable(for kind: String) -> Bool {
+        let remote = remoteReleases.filter { $0.kind == kind }
+        guard !remote.isEmpty else { return false }
+        let pending = Self.jobs(remote: remote, installed: installed)
+        return !pending.isEmpty
+    }
+
+    func deleteInstalled(_ model: InstalledModel) {
+        let folder = root
+            .appendingPathComponent(model.kind, isDirectory: true)
+            .appendingPathComponent(model.version, isDirectory: true)
+        try? FileManager.default.removeItem(at: folder)
+        installed = Self.loadInstalled(root: root)
+        lastMessage = "Видалено \(model.kind) \(model.version)"
+        Task {
+            await NluEngine.shared.invalidate()
+            await NluEngine.shared.refreshRuntime()
+        }
+    }
+
     /// Releases the client should fetch: latest on the server, missing or hash-mismatched locally.
     static func jobs(remote: [ModelRelease], installed: [InstalledModel]) -> [ModelRelease] {
         remote.filter(\.latest).filter { release in
@@ -67,6 +102,7 @@ final class ModelStore {
         do {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             let catalog = try await list(baseURL, token)
+            remoteReleases = catalog.models
             let pending = Self.jobs(remote: catalog.models, installed: installed)
             if pending.isEmpty {
                 lastMessage = catalog.models.isEmpty

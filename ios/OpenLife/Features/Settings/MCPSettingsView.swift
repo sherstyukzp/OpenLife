@@ -6,6 +6,21 @@ struct MCPSettingsView: View {
     var body: some View {
         Form {
             Section {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "point.3.connected.trianglepath.dotted")
+                        .foregroundStyle(.white)
+                        .frame(width: 30, height: 30)
+                        .background(Color.teal)
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    Text("Підключення stdio-клієнта на Mac через openlife mcp.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
+            }
+            .headerProminence(.increased)
+
+            Section {
                 TextField("OPENLIFE_URL", text: $mcp.baseURL)
                     .textInputAutocapitalization(.never)
                     .keyboardType(.URL)
@@ -18,6 +33,11 @@ struct MCPSettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+            } header: {
+                Text("Облікові дані")
+            }
+
+            Section {
                 Button("Зберегти") {
                     mcp.save()
                 }
@@ -26,10 +46,12 @@ struct MCPSettingsView: View {
                         mcp.removeKey()
                     }
                 }
-            } header: {
-                Text("MCP")
-            } footer: {
+            }
+
+            Section {
                 Text(MCPSettingsStore.helpCopy)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
         }
         .navigationTitle("MCP")

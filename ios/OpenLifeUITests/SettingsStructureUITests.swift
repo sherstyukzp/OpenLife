@@ -13,6 +13,7 @@ final class SettingsStructureUITests: XCTestCase {
         XCTAssertTrue(app.buttons["mcpSettingsLink"].exists)
         XCTAssertTrue(app.buttons["developerModeToggle"].exists)
         XCTAssertFalse(app.buttons["refreshModels"].exists)
+        XCTAssertFalse(app.buttons["syncRefresh"].exists)
 
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "ios-settings-structure"

@@ -51,7 +51,7 @@ struct ChannelWorkspaceView: View {
                 }
                 composer
             }
-            .background(Color(.systemGroupedBackground))
+            .background(Color(.systemBackground))
             .navigationTitle(channel.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -95,16 +95,21 @@ struct ChannelWorkspaceView: View {
         return "Це канал. Повідомлення лишаються в ньому. CRUD — з розмови."
     }
 
+    private func bubbleBackground(isUser: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .fill(isUser ? Color.accentColor : Color(.systemBackground))
+            .shadow(color: Color.black.opacity(isUser ? 0.08 : 0.12), radius: 2, y: 1)
+    }
+
     private func messageBubble(_ message: LocalMessage) -> some View {
         let isUser = message.role == .user
         return HStack {
             if isUser { Spacer(minLength: 48) }
-            Text(message.content)
-                .padding(12)
-                .background(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(isUser ? Color.accentColor.opacity(0.15) : Color(.secondarySystemBackground))
-                )
+            Text(ChatMessageDisplay.visibleText(message.content, showWireFormat: developerMode.isEnabled))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(bubbleBackground(isUser: isUser))
+                .foregroundStyle(isUser ? Color.white : Color.primary)
                 .accessibilityIdentifier(isUser ? "userMessage" : "assistantMessage")
             if !isUser { Spacer(minLength: 48) }
         }
@@ -119,7 +124,11 @@ struct ChannelWorkspaceView: View {
                 .padding(.vertical, 10)
                 .background(
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(Color(.secondarySystemBackground))
+                        .fill(Color(.secondarySystemGroupedBackground))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .strokeBorder(Color(.separator).opacity(0.35), lineWidth: 1)
                 )
                 .accessibilityIdentifier("channelDraft")
                 .accessibilityLabel("Повідомлення")
@@ -133,6 +142,7 @@ struct ChannelWorkspaceView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
+        .background(Color(.systemGroupedBackground))
     }
 
     private var canSend: Bool {

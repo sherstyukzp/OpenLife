@@ -4,7 +4,6 @@ struct SettingsView: View {
     @Bindable var session: SessionStore
     @Bindable var llm: LLMSettingsStore
     @Bindable var sync: SyncEngine
-    @Bindable var store: LocalStore
     @Bindable var developerMode: DeveloperModeStore
     @Bindable var mcp: MCPSettingsStore
     @Environment(\.dismiss) private var dismiss
@@ -19,7 +18,6 @@ struct SettingsView: View {
                 if showServerSection {
                     serverShortcutSection
                 }
-                syncStatusSection
                 modelsSection
                 workModeSection
                 integrationsSection
@@ -34,9 +32,6 @@ struct SettingsView: View {
             .task {
                 await sync.probe(session: session)
                 await llm.refreshLanConfig(baseURL: sync.lastHost, token: session.accessToken)
-                if session.isPaired {
-                    await sync.syncNow(store: store, session: session)
-                }
             }
             .sheet(isPresented: $showingConnect) {
                 AuthSheetView(session: session, mode: .login, onSuccess: { showingConnect = false })
@@ -81,36 +76,6 @@ struct SettingsView: View {
         }
     }
 
-    private var syncStatusSection: some View {
-        Section {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(sync.hostReachable ? Color.green : Color.orange)
-                    .frame(width: 8, height: 8)
-                Text(sync.hostReachable ? "Хост доступний" : "Офлайн / хост недоступний")
-                Spacer()
-                if sync.isSyncing {
-                    ProgressView()
-                }
-            }
-            if let message = sync.lastMessage {
-                Text(message).font(.footnote).foregroundStyle(.secondary)
-            }
-            if pendingCount > 0 {
-                Text("У черзі \(pendingCount) змін")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            Button("Оновити зараз") {
-                Task { await sync.syncNow(store: store, session: session) }
-            }
-            .disabled(sync.isSyncing)
-            .accessibilityIdentifier("syncRefresh")
-        } header: {
-            Text("Синхронізація")
-        }
-    }
-
     private var modelsSection: some View {
         Section("Моделі") {
             NavigationLink("Голосові моделі") {
@@ -137,12 +102,16 @@ struct SettingsView: View {
 
     private var integrationsSection: some View {
         Section {
-            NavigationLink("Провайдери LLM") {
+            NavigationLink {
                 LLMProvidersView(llm: llm, session: session, sync: sync)
+            } label: {
+                OpenLifeSettingsRow(icon: "brain.head.profile", title: "Постачальник LLM", color: .purple)
             }
             .accessibilityIdentifier("llmProvidersLink")
-            NavigationLink("MCP") {
+            NavigationLink {
                 MCPSettingsView(mcp: mcp)
+            } label: {
+                OpenLifeSettingsRow(icon: "point.3.connected.trianglepath.dotted", title: "MCP", color: .teal)
             }
             .accessibilityIdentifier("mcpSettingsLink")
         } header: {
@@ -150,7 +119,4 @@ struct SettingsView: View {
         }
     }
 
-    private var pendingCount: Int {
-        (try? store.pendingCount()) ?? 0
-    }
 }
