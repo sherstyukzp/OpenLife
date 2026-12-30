@@ -104,6 +104,44 @@ final class LocalStoreTests: XCTestCase {
         try store.deleteChannel(clientId: channel.clientId)
         XCTAssertTrue(store.channels(in: folder.clientId).isEmpty)
         XCTAssertNil(store.channel(clientId: channel.clientId))
+        XCTAssertTrue(try store.pendingMutations().contains { $0.entityType == "channel" && $0.op == "delete" })
+    }
+
+    func testCreateFolderAndChannelEnqueueSync() throws {
+        let store = try LocalStore.inMemory()
+        let folder = try store.createFolder(name: "Робота")
+        let channel = try store.createChannel(name: "chat", folderClientId: folder.clientId)
+        let pending = try store.pendingMutations()
+        XCTAssertTrue(pending.contains { $0.entityType == "folder" && $0.clientId == folder.clientId })
+        XCTAssertTrue(pending.contains { $0.entityType == "channel" && $0.clientId == channel.clientId })
+        XCTAssertFalse(pending.contains { $0.clientId == InboxChannel.clientId })
+    }
+
+    func testApplyPulledFolderAndChannelAppearInDrawer() throws {
+        let store = try LocalStore.inMemory()
+        try store.applyPulledFolder(
+            SyncRecord(
+                entityType: "folder",
+                clientId: "f-work",
+                updatedAt: TimeStamp.now(),
+                isArchived: false,
+                version: 3,
+                payloadJSON: #"{"name":"Робота","sort_order":0,"is_expanded":true}"#
+            )
+        )
+        try store.applyPulledChannel(
+            SyncRecord(
+                entityType: "channel",
+                clientId: "c-chat",
+                updatedAt: TimeStamp.now(),
+                isArchived: false,
+                version: 2,
+                payloadJSON: #"{"name":"chat","tint":"green","symbol":"chat","folder_client_id":"f-work","is_inbox":false,"sort_order":0}"#
+            )
+        )
+        XCTAssertEqual(store.folders.first { $0.clientId == "f-work" }?.name, "Робота")
+        XCTAssertEqual(store.channels(in: "f-work").map(\.name), ["chat"])
+        XCTAssertEqual(store.channel(clientId: "c-chat")?.symbol, .chat)
     }
 
     func testInboxCannotBeEditedOrDeleted() throws {
@@ -228,6 +266,13 @@ final class LLMPickerTests: XCTestCase {
         XCTAssertEqual(mode, .onDevice)
     }
 
+    func testDoesNotSeedOpenRouterProfile() {
+        let defaults = UserDefaults(suiteName: "openlife.tests.\(UUID().uuidString)")!
+        let store = LLMSettingsStore(defaults: defaults)
+        XCTAssertTrue(store.profiles.isEmpty)
+        XCTAssertNil(store.activeProfileId)
+    }
+
     func testMcpIsNotAnInferenceMode() {
         XCTAssertEqual(InferenceMode.allCases.map(\.rawValue), ["onDevice", "lanSidecar", "ownProvider"])
     }
@@ -305,6 +350,27 @@ final class RegisterRequestTests: XCTestCase {
         XCTAssertEqual(json["email"] as? String, "user@home.local")
         XCTAssertEqual(json["display_name"] as? String, "Ярослав")
         XCTAssertEqual(json["password"] as? String, "secret1")
+    }
+}
+
+final class UserMeResponseTests: XCTestCase {
+    func testReadsDisplayNameNotEmail() throws {
+        let json = """
+        {"id":"u1","email":"a@home.local","display_name":"Ярослав","role":"user","created_at":"2026-01-01T00:00:00Z"}
+        """.data(using: .utf8)!
+        let me = try JSONDecoder().decode(UserMeResponse.self, from: json)
+        XCTAssertEqual(me.displayName, "Ярослав")
+        XCTAssertEqual(me.email, "a@home.local")
+        XCTAssertNotEqual(me.displayName, me.email)
+    }
+
+    func testAcceptsCamelCaseNameWithoutRole() throws {
+        let json = """
+        {"id":"u1","email":"a@home.local","displayName":"Ярослав"}
+        """.data(using: .utf8)!
+        let me = try JSONDecoder().decode(UserMeResponse.self, from: json)
+        XCTAssertEqual(me.displayName, "Ярослав")
+        XCTAssertEqual(me.role, "user")
     }
 }
 

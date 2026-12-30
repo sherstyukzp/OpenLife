@@ -88,6 +88,10 @@ final class SyncEngine {
                 switch record.entityType {
                 case "task":
                     try store.applyPulledTask(syncRecord)
+                case "folder":
+                    try store.applyPulledFolder(syncRecord)
+                case "channel":
+                    try store.applyPulledChannel(syncRecord)
                 case "channel_message":
                     try store.applyPulledChannelMessage(syncRecord)
                 case "goal", "project", "habit", "note", "budget_book", "account",

@@ -36,11 +36,11 @@ final class LLMSettingsStore {
         ownModel = storedModel
 
         if let data = defaults.data(forKey: Self.profilesKey),
-           let decoded = try? JSONDecoder().decode([LLMProviderProfile].self, from: data),
-           !decoded.isEmpty
+           let decoded = try? JSONDecoder().decode([LLMProviderProfile].self, from: data)
         {
-            profiles = decoded
-        } else {
+            profiles = decoded.filter { !Self.isUnkeyedSeed($0) }
+            persistProfiles()
+        } else if let legacyKey = KeychainStore.load(account: storedKind.keychainAccount), !legacyKey.isEmpty {
             let legacyId = "legacy"
             profiles = [
                 LLMProviderProfile(
@@ -51,11 +51,17 @@ final class LLMSettingsStore {
                     model: storedModel
                 )
             ]
-            if let legacyKey = KeychainStore.load(account: storedKind.keychainAccount), !legacyKey.isEmpty {
-                KeychainStore.save(account: "llm.provider.\(legacyId).apiKey", value: legacyKey)
-            }
+            KeychainStore.save(account: "llm.provider.\(legacyId).apiKey", value: legacyKey)
+            persistProfiles()
+        } else {
+            profiles = []
         }
-        activeProfileId = defaults.string(forKey: Self.activeProfileKey) ?? profiles.first?.id
+        let storedActive = defaults.string(forKey: Self.activeProfileKey)
+        if let storedActive, profiles.contains(where: { $0.id == storedActive }) {
+            activeProfileId = storedActive
+        } else {
+            activeProfileId = profiles.first?.id
+        }
         applyActiveProfileToLegacyFields()
     }
 
@@ -87,9 +93,8 @@ final class LLMSettingsStore {
         KeychainStore.delete(account: "llm.provider.\(id).apiKey")
         profiles.removeAll { $0.id == id }
         if profiles.isEmpty {
-            let fresh = LLMProviderProfile.makeDefault(kind: .openrouter)
-            profiles = [fresh]
-            setActiveProfile(fresh.id)
+            activeProfileId = nil
+            defaults.removeObject(forKey: Self.activeProfileKey)
         } else if activeProfileId == id {
             setActiveProfile(profiles[0].id)
         }
@@ -110,6 +115,14 @@ final class LLMSettingsStore {
     private func persistProfiles() {
         guard let data = try? JSONEncoder().encode(profiles) else { return }
         defaults.set(data, forKey: Self.profilesKey)
+    }
+
+    /// OpenRouter (or similar) that this app used to insert on first launch.
+    private static func isUnkeyedSeed(_ profile: LLMProviderProfile) -> Bool {
+        let key = KeychainStore.load(account: profile.keychainAccount) ?? ""
+        guard key.isEmpty, profile.model.isEmpty else { return false }
+        return profile.kind == .openrouter
+            && (profile.displayName == OwnProviderKind.openrouter.title || profile.id == "legacy")
     }
 
     private func applyActiveProfileToLegacyFields() {

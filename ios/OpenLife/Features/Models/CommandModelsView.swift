@@ -20,10 +20,6 @@ struct CommandModelsView: View {
             if let message = models.lastMessage {
                 Text(message).font(.footnote).foregroundStyle(.secondary)
             }
-
-            Section {
-                Text("Рекомендовано для цього пристрою (коли зʼявиться більше одного рівня).")
-            }
         }
         .navigationTitle("Командні моделі")
         .onAppear { models.reloadInstalled() }
@@ -45,22 +41,27 @@ struct CommandModelsView: View {
         Section(title) {
             if let release {
                 let active = isActiveRelease(release)
-                ModelReleaseRow(
-                    title: release.version.isEmpty ? release.commandLevelTitle : release.version,
-                    release: release,
-                    models: models,
-                    installed: models.installed(for: release) != nil,
-                    isActive: active,
-                    onDownload: { attemptDownload(release) },
-                    onDelete: { models.delete(release: release) }
-                )
-                if models.installed(for: release) != nil, !active, !models.needsDownload(release) {
-                    Button("Використати") {
-                        Task {
-                            await NluEngine.shared.invalidate()
-                            await NluEngine.shared.refreshRuntime()
+                ForEach([release], id: \.rowID) { item in
+                    ModelReleaseRow(
+                        title: item.version.isEmpty ? item.commandLevelTitle : item.version,
+                        release: item,
+                        models: models,
+                        installed: models.installed(for: item) != nil,
+                        isActive: active,
+                        onDownload: { attemptDownload(item) },
+                        onDelete: { models.delete(release: item) }
+                    )
+                    if models.installed(for: item) != nil, !active, !models.needsDownload(item) {
+                        Button("Використати") {
+                            Task {
+                                await NluEngine.shared.invalidate()
+                                await NluEngine.shared.refreshRuntime()
+                            }
                         }
                     }
+                }
+                .onDelete { _ in
+                    models.delete(release: release)
                 }
             } else if level == 1 {
                 Text("Командні пакети NLU ще не опубліковані на сервері.")

@@ -92,6 +92,60 @@ struct ProviderChatClient: Sendable {
     }
 }
 
+extension ProviderChatClient {
+    /// List models after the user has entered an API key. Never called without a key.
+    func listModels(kind: OwnProviderKind, baseURL: String, apiKey: String) async throws -> [String] {
+        let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedKey.isEmpty else { return [] }
+        if kind.usesAnthropicMessages {
+            return try await listAnthropicModels(apiKey: trimmedKey)
+        }
+        let root = LLMURL.normalize(baseURL.isEmpty ? kind.defaultBaseURL : baseURL)
+        guard let url = URL(string: root + "/models") else {
+            throw APIClientError.invalidURL
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.timeoutInterval = 20
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("Bearer \(trimmedKey)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await session.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+            throw APIClientError.http(status, "Каталог моделей \(status)")
+        }
+        return Self.parseOpenAIModels(data)
+    }
+
+    private func listAnthropicModels(apiKey: String) async throws -> [String] {
+        guard let url = URL(string: "https://api.anthropic.com/v1/models") else {
+            throw APIClientError.invalidURL
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.timeoutInterval = 20
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
+        request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+        let (data, response) = try await session.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+            throw APIClientError.http(status, "Каталог моделей \(status)")
+        }
+        return Self.parseOpenAIModels(data)
+    }
+
+    private static func parseOpenAIModels(_ data: Data) -> [String] {
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        let rows = json?["data"] as? [[String: Any]] ?? []
+        let ids = rows.compactMap { row -> String? in
+            let id = (row["id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return id.isEmpty ? nil : id
+        }
+        return ids.sorted()
+    }
+}
+
 enum ChatSystemPrompt {
     static let text = """
     Ти асистент OpenLife. Відповідай українською, коротко.

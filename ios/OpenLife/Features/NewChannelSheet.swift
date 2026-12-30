@@ -97,7 +97,6 @@ struct ChannelEditorSheet: View {
             }
             .onAppear(perform: hydrate)
         }
-        .preferredColorScheme(.dark)
     }
 
     private func hydrate() {

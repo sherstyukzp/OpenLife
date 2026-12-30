@@ -35,7 +35,7 @@ struct LLMProvidersView: View {
             } header: {
                 Text("Постачальники")
             } footer: {
-                Text("Кілька ендпоінтів, один активний у чаті.")
+                Text("Кілька ендпоінтів, один активний у чаті. Закрити без «Зберегти» нічого не записує.")
             }
 
             if let error = llm.lastError {
@@ -50,10 +50,7 @@ struct LLMProvidersView: View {
                 Menu {
                     ForEach(OwnProviderKind.allCases) { kind in
                         Button(kind.title) {
-                            let profile = LLMProviderProfile.makeDefault(kind: kind)
-                            llm.upsertProfile(profile)
-                            llm.setActiveProfile(profile.id)
-                            editingProfile = profile
+                            editingProfile = LLMProviderProfile.makeDefault(kind: kind)
                         }
                     }
                 } label: {
@@ -67,12 +64,13 @@ struct LLMProvidersView: View {
                 llm: llm,
                 session: session,
                 sync: sync,
-                profile: profile
+                profile: profile,
+                isNew: !llm.profiles.contains { $0.id == profile.id }
             )
         }
     }
 
-  private func providerRow(_ profile: LLMProviderProfile) -> some View {
+    private func providerRow(_ profile: LLMProviderProfile) -> some View {
         let active = llm.activeProfileId == profile.id && llm.mode == .ownProvider
         return HStack {
             VStack(alignment: .leading, spacing: 2) {
@@ -114,9 +112,14 @@ struct LLMProviderEditorView: View {
     @Bindable var session: SessionStore
     @Bindable var sync: SyncEngine
     @State var profile: LLMProviderProfile
+    var isNew: Bool
 
     @Environment(\.dismiss) private var dismiss
     @State private var showKey = false
+    @State private var availableModels: [String] = []
+    @State private var modelsError: String?
+    @State private var isLookingUp = false
+    @State private var lookupTask: Task<Void, Never>?
 
     var body: some View {
         NavigationStack {
@@ -128,38 +131,19 @@ struct LLMProviderEditorView: View {
                 }
 
                 Section {
-                    TextField("Назва", text: $profile.displayName)
-                    Picker("Вендор", selection: $profile.kind) {
-                        ForEach(OwnProviderKind.allCases) { kind in
-                            Text(kind.title).tag(kind)
-                        }
-                    }
-                    if profile.kind == .custom {
-                        TextField("Base URL", text: $profile.baseURL)
-                            .textInputAutocapitalization(.never)
-                            .keyboardType(.URL)
-                            .autocorrectionDisabled()
-                    }
-                    TextField("Модель", text: $profile.model)
+                    SecureField(profile.kind.keyPlaceholder, text: $llm.keyDraft)
                         .textInputAutocapitalization(.never)
-                } header: {
-                    Text("Параметри")
-                }
-
-                Section {
-                    Group {
-                        if showKey {
-                            TextField(profile.kind.keyPlaceholder, text: $llm.keyDraft)
-                        } else {
-                            SecureField(profile.kind.keyPlaceholder, text: $llm.keyDraft)
-                        }
-                    }
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
+                        .autocorrectionDisabled()
                     Button {
                         showKey.toggle()
                     } label: {
                         Label(showKey ? "Приховати ключ" : "Показати ключ", systemImage: showKey ? "eye.slash" : "eye")
+                    }
+                    if showKey, !llm.keyDraft.isEmpty {
+                        Text(llm.keyDraft)
+                            .font(.footnote.monospaced())
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
                     }
                     if llm.hasKey(for: profile) {
                         Text("Ключ збережено в Keychain")
@@ -168,38 +152,107 @@ struct LLMProviderEditorView: View {
                     }
                 } header: {
                     Text("Ключ API")
+                } footer: {
+                    Text("Спочатку введіть ключ — тоді з’явиться список моделей.")
+                }
+
+                if canLookupModels {
+                    Section {
+                        TextField("Назва", text: $profile.displayName)
+                        Picker("Вендор", selection: $profile.kind) {
+                            ForEach(OwnProviderKind.allCases) { kind in
+                                Text(kind.title).tag(kind)
+                            }
+                        }
+                        if profile.kind == .custom {
+                            TextField("Base URL", text: $profile.baseURL)
+                                .textInputAutocapitalization(.never)
+                                .keyboardType(.URL)
+                                .autocorrectionDisabled()
+                        }
+                        if isLookingUp {
+                            HStack {
+                                ProgressView()
+                                Text("Завантаження моделей…")
+                                    .foregroundStyle(.secondary)
+                            }
+                        } else if !availableModels.isEmpty {
+                            Picker("Модель", selection: $profile.model) {
+                                Text("Оберіть модель").tag("")
+                                ForEach(availableModels, id: \.self) { id in
+                                    Text(id).tag(id)
+                                }
+                            }
+                        } else {
+                            TextField("Модель", text: $profile.model)
+                                .textInputAutocapitalization(.never)
+                        }
+                        if let modelsError {
+                            Text(modelsError)
+                                .font(.footnote)
+                                .foregroundStyle(.red)
+                        }
+                    } header: {
+                        Text("Параметри")
+                    }
                 }
 
                 Section {
                     Button("Зберегти") {
-                        llm.setActiveProfile(profile.id)
-                        llm.ownKind = profile.kind
-                        llm.ownBaseURL = profile.baseURL
-                        llm.ownModel = profile.model
-                        llm.upsertProfile(profile)
-                        llm.saveOwnProvider()
-                        Task { await pushKeyToHost() }
-                        dismiss()
+                        save()
                     }
+                    .disabled(!canSave)
+                    .accessibilityIdentifier("saveLLMProvider")
                     if llm.hasKey(for: profile) {
                         Button("Видалити ключ", role: .destructive) {
-                            llm.setActiveProfile(profile.id)
                             llm.removeOwnKey()
                         }
                     }
                 }
             }
-            .navigationTitle(profile.displayName)
+            .navigationTitle(isNew ? "Новий постачальник" : profile.displayName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Закрити") { dismiss() }
                 }
             }
+            .onChange(of: llm.keyDraft) { _, _ in
+                scheduleModelLookup()
+            }
+            .onChange(of: profile.kind) { _, newKind in
+                if profile.baseURL.isEmpty || OwnProviderKind.allCases.contains(where: { $0.defaultBaseURL == profile.baseURL }) {
+                    profile.baseURL = newKind.defaultBaseURL
+                }
+                scheduleModelLookup()
+            }
+            .onChange(of: profile.baseURL) { _, _ in
+                scheduleModelLookup()
+            }
             .onAppear {
-                llm.setActiveProfile(profile.id)
+                llm.keyDraft = ""
+                if canLookupModels {
+                    scheduleModelLookup()
+                }
+            }
+            .onDisappear {
+                lookupTask?.cancel()
             }
         }
+    }
+
+    private var effectiveKey: String {
+        let draft = llm.keyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !draft.isEmpty { return draft }
+        return KeychainStore.load(account: profile.keychainAccount) ?? ""
+    }
+
+    private var canLookupModels: Bool {
+        !effectiveKey.isEmpty
+    }
+
+    private var canSave: Bool {
+        !profile.displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && canLookupModels
     }
 
     private var useForChat: Binding<Bool> {
@@ -214,6 +267,59 @@ struct LLMProviderEditorView: View {
                 }
             }
         )
+    }
+
+    private func save() {
+        let trimmedName = profile.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty, canLookupModels else { return }
+        profile.displayName = trimmedName
+        profile.baseURL = LLMURL.normalize(profile.baseURL)
+        llm.upsertProfile(profile)
+        llm.setActiveProfile(profile.id)
+        llm.ownKind = profile.kind
+        llm.ownBaseURL = profile.baseURL
+        llm.ownModel = profile.model
+        llm.saveOwnProvider()
+        Task { await pushKeyToHost() }
+        dismiss()
+    }
+
+    private func scheduleModelLookup() {
+        lookupTask?.cancel()
+        guard canLookupModels else {
+            availableModels = []
+            modelsError = nil
+            isLookingUp = false
+            return
+        }
+        lookupTask = Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            await lookupModels()
+        }
+    }
+
+    @MainActor
+    private func lookupModels() async {
+        isLookingUp = true
+        modelsError = nil
+        do {
+            let models = try await ProviderChatClient().listModels(
+                kind: profile.kind,
+                baseURL: profile.baseURL,
+                apiKey: effectiveKey
+            )
+            guard !Task.isCancelled else { return }
+            availableModels = models
+            if profile.model.isEmpty, let first = models.first {
+                profile.model = first
+            }
+        } catch {
+            guard !Task.isCancelled else { return }
+            availableModels = []
+            modelsError = error.localizedDescription
+        }
+        isLookingUp = false
     }
 
     private func pushKeyToHost() async {

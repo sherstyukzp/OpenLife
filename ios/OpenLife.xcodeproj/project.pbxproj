@@ -397,6 +397,8 @@
 				INFOPLIST_FILE = OpenLife/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = OpenLife;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "OpenLife використовує мікрофон, щоб диктувати повідомлення в чаті.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "OpenLife розпізнає мовлення на пристрої, щоб перетворити диктування на текст.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -429,6 +431,8 @@
 				INFOPLIST_FILE = OpenLife/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = OpenLife;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "OpenLife використовує мікрофон, щоб диктувати повідомлення в чаті.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "OpenLife розпізнає мовлення на пристрої, щоб перетворити диктування на текст.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

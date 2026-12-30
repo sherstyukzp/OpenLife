@@ -489,6 +489,50 @@ pub struct ChannelMessageResponse {
     pub updated_at: String,
 }
 
+#[derive(Debug, Deserialize, ToSchema, Default)]
+pub struct FolderSyncPayload {
+    pub name: Option<String>,
+    pub sort_order: Option<i64>,
+    pub is_expanded: Option<bool>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct FolderResponse {
+    pub id: String,
+    pub name: String,
+    pub sort_order: i64,
+    pub is_expanded: bool,
+    pub is_archived: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Deserialize, ToSchema, Default)]
+pub struct ChannelSyncPayload {
+    pub name: Option<String>,
+    pub summary: Option<String>,
+    pub tint: Option<String>,
+    pub symbol: Option<String>,
+    pub folder_client_id: Option<String>,
+    pub is_inbox: Option<bool>,
+    pub sort_order: Option<i64>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ChannelResponse {
+    pub id: String,
+    pub name: String,
+    pub summary: Option<String>,
+    pub tint: String,
+    pub symbol: String,
+    pub folder_client_id: Option<String>,
+    pub is_inbox: bool,
+    pub sort_order: i64,
+    pub is_archived: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct NoteCreate {
     pub client_id: Option<String>,

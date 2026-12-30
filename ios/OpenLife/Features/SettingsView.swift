@@ -12,6 +12,7 @@ struct SettingsView: View {
     @State private var showingServerSetup = false
     @State private var showingSignOutConfirm = false
     @State private var accountMe: UserMeResponse?
+    @State private var accountLoadFailed = false
 
     var body: some View {
         NavigationStack {
@@ -70,9 +71,17 @@ struct SettingsView: View {
         Section("Обліковий запис") {
             if session.isPaired {
                 if let accountMe {
-                    Text(accountDisplayName(accountMe))
-                    Text(accountMe.email)
-                        .font(.subheadline)
+                    LabeledContent("Імʼя") {
+                        Text(accountDisplayName(accountMe))
+                    }
+                    .accessibilityIdentifier("accountName")
+                    LabeledContent("Email") {
+                        Text(accountMe.email)
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityIdentifier("accountEmail")
+                } else if accountLoadFailed {
+                    Text("Не вдалося завантажити профіль")
                         .foregroundStyle(.secondary)
                 } else {
                     ProgressView()
@@ -95,7 +104,7 @@ struct SettingsView: View {
 
     private func accountDisplayName(_ me: UserMeResponse) -> String {
         let name = me.displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return name.isEmpty ? me.email : name
+        return name.isEmpty ? "Не вказано" : name
     }
 
     @MainActor
@@ -105,9 +114,16 @@ struct SettingsView: View {
               let token = session.accessToken
         else {
             accountMe = nil
+            accountLoadFailed = false
             return
         }
-        accountMe = try? await APIClient().usersMe(baseURL: host, token: token)
+        do {
+            accountMe = try await APIClient().usersMe(baseURL: host, token: token)
+            accountLoadFailed = false
+        } catch {
+            accountMe = nil
+            accountLoadFailed = true
+        }
     }
 
     private var serverShortcutSection: some View {
@@ -122,12 +138,16 @@ struct SettingsView: View {
 
     private var modelsSection: some View {
         Section("Моделі") {
-            NavigationLink("Голосові моделі") {
+            NavigationLink {
                 VoiceModelsView(session: session, sync: sync)
+            } label: {
+                OpenLifeSettingsRow(icon: "waveform", title: "Голосові моделі", color: .orange)
             }
             .accessibilityIdentifier("voiceModelsLink")
-            NavigationLink("Командні моделі") {
+            NavigationLink {
                 CommandModelsView(session: session, sync: sync)
+            } label: {
+                OpenLifeSettingsRow(icon: "command", title: "Командні моделі", color: .blue)
             }
             .accessibilityIdentifier("commandModelsLink")
         }

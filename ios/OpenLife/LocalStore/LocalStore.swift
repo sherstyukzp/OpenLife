@@ -21,6 +21,7 @@ final class LocalStore {
         )
         db = try SQLiteDatabase(path: file)
         try Self.migrate(db)
+        try Self.backfillWorkspaceMutations(db)
         try ensureInbox()
         try reload()
     }
@@ -225,22 +226,23 @@ final class LocalStore {
             if let serverVersion, let row = rows.first {
                 let entityType = row.required("entity_type")
                 let clientId = row.required("client_id")
-                if entityType == "task" {
-                    try db.run(
-                        "UPDATE tasks SET version = ?, base_version = ? WHERE client_id = ?",
-                        binds: [.int(serverVersion), .int(serverVersion), .text(clientId)]
-                    )
-                } else if entityType == "channel_message" {
-                    try db.run(
-                        "UPDATE channel_messages SET version = ?, base_version = ? WHERE client_id = ?",
-                        binds: [.int(serverVersion), .int(serverVersion), .text(clientId)]
-                    )
-                } else {
-                    try db.run(
-                        "UPDATE life_entities SET version = ?, base_version = ? WHERE client_id = ?",
-                        binds: [.int(serverVersion), .int(serverVersion), .text(clientId)]
-                    )
+                let table: String
+                switch entityType {
+                case "task":
+                    table = "tasks"
+                case "channel_message":
+                    table = "channel_messages"
+                case "folder":
+                    table = "folders"
+                case "channel":
+                    table = "channels"
+                default:
+                    table = "life_entities"
                 }
+                try db.run(
+                    "UPDATE \(table) SET version = ?, base_version = ? WHERE client_id = ?",
+                    binds: [.int(serverVersion), .int(serverVersion), .text(clientId)]
+                )
             }
         } else {
             try db.run(
@@ -442,7 +444,12 @@ final class LocalStore {
                 client_id TEXT PRIMARY KEY NOT NULL,
                 name TEXT NOT NULL,
                 sort_order INTEGER NOT NULL DEFAULT 0,
-                is_expanded INTEGER NOT NULL DEFAULT 1
+                is_expanded INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL DEFAULT '',
+                version INTEGER NOT NULL DEFAULT 1,
+                base_version INTEGER NOT NULL DEFAULT 0,
+                is_archived INTEGER NOT NULL DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS channels (
                 client_id TEXT PRIMARY KEY NOT NULL,
@@ -452,7 +459,12 @@ final class LocalStore {
                 symbol TEXT NOT NULL DEFAULT 'check',
                 folder_client_id TEXT,
                 is_inbox INTEGER NOT NULL DEFAULT 0,
-                sort_order INTEGER NOT NULL DEFAULT 0
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL DEFAULT '',
+                version INTEGER NOT NULL DEFAULT 1,
+                base_version INTEGER NOT NULL DEFAULT 0,
+                is_archived INTEGER NOT NULL DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS channel_messages (
                 client_id TEXT PRIMARY KEY NOT NULL,
@@ -480,6 +492,129 @@ final class LocalStore {
             CREATE INDEX IF NOT EXISTS life_entities_type
                 ON life_entities (entity_type, is_archived);
             """
+        )
+        try addColumn(db, table: "folders", column: "created_at", sqlType: "TEXT NOT NULL DEFAULT ''")
+        try addColumn(db, table: "folders", column: "updated_at", sqlType: "TEXT NOT NULL DEFAULT ''")
+        try addColumn(db, table: "folders", column: "version", sqlType: "INTEGER NOT NULL DEFAULT 1")
+        try addColumn(db, table: "folders", column: "base_version", sqlType: "INTEGER NOT NULL DEFAULT 0")
+        try addColumn(db, table: "folders", column: "is_archived", sqlType: "INTEGER NOT NULL DEFAULT 0")
+        try addColumn(db, table: "channels", column: "created_at", sqlType: "TEXT NOT NULL DEFAULT ''")
+        try addColumn(db, table: "channels", column: "updated_at", sqlType: "TEXT NOT NULL DEFAULT ''")
+        try addColumn(db, table: "channels", column: "version", sqlType: "INTEGER NOT NULL DEFAULT 1")
+        try addColumn(db, table: "channels", column: "base_version", sqlType: "INTEGER NOT NULL DEFAULT 0")
+        try addColumn(db, table: "channels", column: "is_archived", sqlType: "INTEGER NOT NULL DEFAULT 0")
+    }
+
+    private static func addColumn(_ db: SQLiteDatabase, table: String, column: String, sqlType: String) throws {
+        do {
+            try db.exec("ALTER TABLE \(table) ADD COLUMN \(column) \(sqlType)")
+        } catch {
+            let message = error.localizedDescription.lowercased()
+            if !message.contains("duplicate column") {
+                throw error
+            }
+        }
+    }
+
+    /// Existing local folders/channels never entered the sync queue. Push them once.
+    private static func backfillWorkspaceMutations(_ db: SQLiteDatabase) throws {
+        let ts = TimeStamp.now()
+        try db.exec(
+            """
+            UPDATE folders SET created_at = '\(ts)' WHERE created_at IS NULL OR created_at = '';
+            UPDATE folders SET updated_at = '\(ts)' WHERE updated_at IS NULL OR updated_at = '';
+            UPDATE channels SET created_at = '\(ts)' WHERE created_at IS NULL OR created_at = '';
+            UPDATE channels SET updated_at = '\(ts)' WHERE updated_at IS NULL OR updated_at = '';
+            """
+        )
+        let pending = try db.query(
+            "SELECT DISTINCT entity_type || ':' || client_id AS k FROM pending_mutations"
+        )
+        let queued = Set(pending.map { $0.required("k") })
+        let folders = try db.query(
+            """
+            SELECT client_id, name, sort_order, is_expanded, version, base_version
+            FROM folders WHERE is_archived = 0 AND base_version = 0
+            """
+        )
+        for row in folders {
+            let clientId = row.required("client_id")
+            if queued.contains("folder:\(clientId)") { continue }
+            let payload = FolderPayload(
+                name: row.required("name"),
+                sortOrder: row.int("sort_order"),
+                isExpanded: row.bool("is_expanded")
+            )
+            try insertPendingLocked(
+                db,
+                entityType: "folder",
+                clientId: clientId,
+                op: "create",
+                payloadJSON: try payload.json(),
+                baseVersion: row.int("base_version"),
+                version: max(row.int("version"), Int64(1)),
+                createdAt: ts
+            )
+        }
+        let channels = try db.query(
+            """
+            SELECT client_id, name, summary, tint, symbol, folder_client_id, is_inbox, sort_order, version, base_version
+            FROM channels WHERE is_archived = 0 AND base_version = 0
+            """
+        )
+        for row in channels {
+            let clientId = row.required("client_id")
+            if clientId == InboxChannel.clientId || row.bool("is_inbox") { continue }
+            if queued.contains("channel:\(clientId)") { continue }
+            let payload = ChannelPayload(
+                name: row.required("name"),
+                summary: row.string("summary"),
+                tint: row.required("tint"),
+                symbol: row.required("symbol"),
+                folderClientId: row.string("folder_client_id"),
+                isInbox: false,
+                sortOrder: row.int("sort_order")
+            )
+            try insertPendingLocked(
+                db,
+                entityType: "channel",
+                clientId: clientId,
+                op: "create",
+                payloadJSON: try payload.json(),
+                baseVersion: row.int("base_version"),
+                version: max(row.int("version"), Int64(1)),
+                createdAt: ts
+            )
+        }
+    }
+
+    fileprivate static func insertPendingLocked(
+        _ db: SQLiteDatabase,
+        entityType: String,
+        clientId: String,
+        op: String,
+        payloadJSON: String,
+        baseVersion: Int64,
+        version: Int64,
+        createdAt: String
+    ) throws {
+        try db.run(
+            """
+            INSERT INTO pending_mutations (
+                id, entity_type, client_id, mutation_id, op, payload, base_version, version, created_at, status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+            """,
+            binds: [
+                .text(UUID().uuidString.lowercased()),
+                .text(entityType),
+                .text(clientId),
+                .text(UUID().uuidString.lowercased()),
+                .text(op),
+                .text(payloadJSON),
+                .int(baseVersion),
+                .int(version),
+                .text(createdAt),
+            ]
         )
     }
 }
@@ -595,6 +730,67 @@ struct TaskPayload: Codable, Equatable {
             return TaskPayload(title: "")
         }
         return try JSONDecoder().decode(TaskPayload.self, from: data)
+    }
+}
+
+struct FolderPayload: Codable, Equatable {
+    var name: String
+    var sortOrder: Int64
+    var isExpanded: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case name
+        case sortOrder = "sort_order"
+        case isExpanded = "is_expanded"
+    }
+
+    func json() throws -> String {
+        let data = try JSONEncoder().encode(self)
+        return String(data: data, encoding: .utf8) ?? "{}"
+    }
+
+    static func decode(_ json: String) throws -> FolderPayload {
+        guard let data = json.data(using: .utf8) else {
+            return FolderPayload(name: "", sortOrder: 0, isExpanded: true)
+        }
+        return try JSONDecoder().decode(FolderPayload.self, from: data)
+    }
+}
+
+struct ChannelPayload: Codable, Equatable {
+    var name: String
+    var summary: String?
+    var tint: String
+    var symbol: String
+    var folderClientId: String?
+    var isInbox: Bool
+    var sortOrder: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case name, summary, tint, symbol
+        case folderClientId = "folder_client_id"
+        case isInbox = "is_inbox"
+        case sortOrder = "sort_order"
+    }
+
+    func json() throws -> String {
+        let data = try JSONEncoder().encode(self)
+        return String(data: data, encoding: .utf8) ?? "{}"
+    }
+
+    static func decode(_ json: String) throws -> ChannelPayload {
+        guard let data = json.data(using: .utf8) else {
+            return ChannelPayload(
+                name: "",
+                summary: nil,
+                tint: "green",
+                symbol: "check",
+                folderClientId: nil,
+                isInbox: false,
+                sortOrder: 0
+            )
+        }
+        return try JSONDecoder().decode(ChannelPayload.self, from: data)
     }
 }
 

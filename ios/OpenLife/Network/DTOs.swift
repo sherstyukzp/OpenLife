@@ -28,9 +28,52 @@ struct UserMeResponse: Decodable, Equatable {
     var displayName: String?
     var role: String
 
-    enum CodingKeys: String, CodingKey {
-        case id, email, role
-        case displayName = "display_name"
+    init(id: String, email: String, displayName: String?, role: String = "user") {
+        self.id = id
+        self.email = email
+        self.displayName = displayName
+        self.role = role
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: FlexibleKey.self)
+        guard let decodedId = container.decodeFlexibleString(keys: ["id"]) else {
+            throw DecodingError.keyNotFound(
+                FlexibleKey("id"),
+                .init(codingPath: decoder.codingPath, debugDescription: "id")
+            )
+        }
+        guard let decodedEmail = container.decodeFlexibleString(keys: ["email"]) else {
+            throw DecodingError.keyNotFound(
+                FlexibleKey("email"),
+                .init(codingPath: decoder.codingPath, debugDescription: "email")
+            )
+        }
+        id = decodedId
+        email = decodedEmail
+        displayName = container.decodeFlexibleString(keys: ["display_name", "displayName", "name"])
+        role = container.decodeFlexibleString(keys: ["role"]) ?? "user"
+    }
+}
+
+private struct FlexibleKey: CodingKey {
+    var stringValue: String
+    var intValue: Int? { nil }
+
+    init(_ string: String) { stringValue = string }
+    init?(stringValue: String) { self.stringValue = stringValue }
+    init?(intValue: Int) { return nil }
+}
+
+private extension KeyedDecodingContainer where K == FlexibleKey {
+    func decodeFlexibleString(keys: [String]) -> String? {
+        for key in keys {
+            if let value = try? decode(String.self, forKey: FlexibleKey(key)) {
+                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { return trimmed }
+            }
+        }
+        return nil
     }
 }
 
