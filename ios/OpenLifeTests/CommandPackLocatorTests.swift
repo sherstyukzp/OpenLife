@@ -8,8 +8,8 @@ final class CommandPackLocatorTests: XCTestCase {
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
 
-        let older = tmp.appendingPathComponent("command/pack_old", isDirectory: true)
-        let newer = tmp.appendingPathComponent("command/pack_new", isDirectory: true)
+        let older = tmp.appendingPathComponent("command/pack_a", isDirectory: true)
+        let newer = tmp.appendingPathComponent("command/pack_z", isDirectory: true)
         try FileManager.default.createDirectory(at: older, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: newer, withIntermediateDirectories: true)
 
@@ -22,7 +22,7 @@ final class CommandPackLocatorTests: XCTestCase {
         }
 
         let pack = CommandPackLocator.findLatest(root: tmp)
-        XCTAssertEqual(pack?.version, "pack_new")
+        XCTAssertEqual(pack?.version, "pack_z")
         XCTAssertEqual(pack?.format, 7)
     }
 
