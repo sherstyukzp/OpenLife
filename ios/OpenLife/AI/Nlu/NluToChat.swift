@@ -103,6 +103,8 @@ enum NluToChat {
         case "category": return .category
         case "transaction": return .transaction
         case "budget": return .budget
+        case "folder": return .folder
+        case "channel": return .channel
         case "tag", "tags", "person", "people":
             return nil
         default:

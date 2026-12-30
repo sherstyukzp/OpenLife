@@ -152,6 +152,54 @@ extension LocalStore {
         try reloadWorkspace()
     }
 
+    func renameFolder(clientId: String, name: String) throws {
+        guard let existing = folders.first(where: { $0.clientId == clientId }) else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw StoreError.emptyFolderName }
+        let ts = TimeStamp.now()
+        let payload = FolderPayload(name: trimmed, sortOrder: existing.sortOrder, isExpanded: existing.isExpanded)
+        try db.transaction {
+            try db.run(
+                "UPDATE folders SET name = ?, updated_at = ?, version = version + 1 WHERE client_id = ?",
+                binds: [.text(trimmed), .text(ts), .text(clientId)]
+            )
+            try enqueueLocked(
+                entityType: "folder",
+                clientId: clientId,
+                op: "update",
+                payloadJSON: try payload.json(),
+                baseVersion: existing.baseVersion,
+                version: existing.version + 1
+            )
+        }
+        try reloadWorkspace()
+    }
+
+    func deleteFolder(clientId: String) throws {
+        guard let existing = folders.first(where: { $0.clientId == clientId }) else { return }
+        let ts = TimeStamp.now()
+        let payload = FolderPayload(name: existing.name, sortOrder: existing.sortOrder, isExpanded: existing.isExpanded)
+        try db.transaction {
+            try db.run(
+                "UPDATE channels SET folder_client_id = NULL, updated_at = ?, version = version + 1 WHERE folder_client_id = ?",
+                binds: [.text(ts), .text(clientId)]
+            )
+            try db.run(
+                "UPDATE folders SET is_archived = 1, updated_at = ?, version = version + 1 WHERE client_id = ?",
+                binds: [.text(ts), .text(clientId)]
+            )
+            try enqueueLocked(
+                entityType: "folder",
+                clientId: clientId,
+                op: "delete",
+                payloadJSON: try payload.json(),
+                baseVersion: existing.baseVersion,
+                version: existing.version + 1
+            )
+        }
+        try reloadWorkspace()
+    }
+
     @discardableResult
     func createChannel(
         name: String,
