@@ -44,6 +44,28 @@ final class ChatInboxUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["only-in-A"].waitForExistence(timeout: 3))
     }
 
+    func testOneSentenceCreatesProjectAndTask() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing-offline"]
+        app.launch()
+
+        send("В проекті \"покупка авто\" створив задачу \"порахувати всі гроші.\"", in: app)
+        let assistant = app.descendants(matching: .any)["assistantMessage"]
+        XCTAssertTrue(assistant.waitForExistence(timeout: 12))
+        XCTAssertTrue(
+            assistant.label.contains("покупка авто")
+                || app.staticTexts.matching(
+                    NSPredicate(format: "label CONTAINS %@", "покупка авто")
+                ).firstMatch.waitForExistence(timeout: 2)
+        )
+        XCTAssertTrue(
+            assistant.label.contains("порахувати всі гроші")
+                || app.staticTexts.matching(
+                    NSPredicate(format: "label CONTAINS %@", "порахувати всі гроші")
+                ).firstMatch.waitForExistence(timeout: 2)
+        )
+    }
+
     func testSendingMessageOnUse() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-testing-offline"]

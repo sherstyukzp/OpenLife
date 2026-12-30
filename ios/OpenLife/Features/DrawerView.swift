@@ -8,6 +8,7 @@ struct DrawerView: View {
     var onNewChannel: (String?) -> Void
     var onEditChannel: (LocalChannel) -> Void
     var onDeleteChannel: (LocalChannel) -> Void
+    var onDeleteFolder: (LocalFolder) -> Void
     var onSettings: () -> Void
 
     var body: some View {
@@ -144,9 +145,24 @@ struct DrawerView: View {
                 }
                 .accessibilityLabel("Новий канал у теці \(folder.name)")
                 .accessibilityIdentifier("addChannel-\(folder.name)")
+
+                Menu {
+                    Button("Видалити", role: .destructive) { onDeleteFolder(folder) }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(DrawerPalette.secondary)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("folderMenu-\(folder.name)")
+                .accessibilityLabel("Дії з текою \(folder.name)")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
+            .contextMenu {
+                Button("Видалити", role: .destructive) { onDeleteFolder(folder) }
+            }
 
             if folder.isExpanded {
                 ForEach(children) { channel in

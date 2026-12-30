@@ -141,9 +141,25 @@ enum ChatIntent {
     static func parseAll(_ text: String) -> [ChatAction] {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
+        if let nested = parseProjectTask(trimmed) { return nested }
         if let multi = parseMulti(trimmed) { return multi }
+        if let joined = parseConjunction(trimmed) { return joined }
         if let one = parseOne(trimmed) { return [one] }
+        if let bare = parseBareTask(trimmed) { return [bare] }
         return []
+    }
+
+    /// Clauses that can be classified on their own (`і` / `та` / `;` / newline).
+    static func independentClauses(_ text: String) -> [String] {
+        splitClauses(text)
+    }
+
+    /// Prefer a phrase parse when it found several commands or a task inside a project.
+    static func prefersPhrase(_ phrase: [ChatAction], over mapped: [ChatAction]) -> Bool {
+        guard !phrase.isEmpty else { return false }
+        if phrase.count > mapped.count { return true }
+        if phrase.contains(where: { $0.fields["project"] != nil }) { return true }
+        return mapped.isEmpty
     }
 
     static func stub(userText: String, catalog: ChatCatalog) -> ChatTurnResult {
@@ -205,8 +221,128 @@ enum ChatIntent {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
         guard parts.count > 1 else { return nil }
-        let parsed = parts.compactMap(parseOne)
-        return parsed.count == parts.count ? parsed : nil
+        let parsed = parts.flatMap { parseAll($0) }
+        return parsed.isEmpty ? nil : parsed
+    }
+
+    private static func parseConjunction(_ text: String) -> [ChatAction]? {
+        let parts = splitClauses(text)
+        guard parts.count > 1 else { return nil }
+        var actions: [ChatAction] = []
+        var lastProject: String?
+        for part in parts {
+            if let nested = parseProjectTask(part) {
+                actions.append(contentsOf: nested)
+                lastProject = nested.last?.fields["project"] ?? lastProject
+                continue
+            }
+            if var one = parseOne(part) ?? parseBareTask(part) {
+                if one.entity == .project, one.verb == .create {
+                    lastProject = one.name
+                }
+                if one.entity == .task, one.verb == .create, one.fields["project"] == nil, let lastProject {
+                    one.fields["project"] = lastProject
+                }
+                actions.append(one)
+                continue
+            }
+            return nil
+        }
+        return actions.isEmpty ? nil : actions
+    }
+
+    /// `в проєкті "покупка авто" створи задачу "порахувати всі гроші"`
+    private static func parseProjectTask(_ text: String) -> [ChatAction]? {
+        let pattern = #"(?i)^(?:в|у)\s+(?:проєкті|проекті|проєкт|проект)\s+(.+?)\s+(?:створи(?:ти|в|ла)?|додай|додати|додав|додала)\s+(?:задачу|завдання|task)\s+(.+)$"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        guard let match = regex.firstMatch(in: text, range: range),
+              match.numberOfRanges == 3,
+              let projectRange = Range(match.range(at: 1), in: text),
+              let taskRange = Range(match.range(at: 2), in: text)
+        else { return nil }
+        let project = cleanName(String(text[projectRange]))
+        let task = cleanName(String(text[taskRange]))
+        guard !project.isEmpty, !task.isEmpty else { return nil }
+        return [
+            .create(.project, project),
+            .create(.task, task, fields: ["project": project]),
+        ]
+    }
+
+    private static func parseBareTask(_ text: String) -> ChatAction? {
+        let lower = text.lowercased()
+        let prefixes = ["задачу ", "завдання ", "task "]
+        for prefix in prefixes where lower.hasPrefix(prefix) {
+            let name = cleanName(String(text.dropFirst(prefix.count)))
+            if !name.isEmpty { return .create(.task, name) }
+        }
+        return nil
+    }
+
+    private static func splitClauses(_ text: String) -> [String] {
+        var parts: [String] = []
+        var current = ""
+        var quote: Character?
+        let chars = Array(text)
+        var i = 0
+        while i < chars.count {
+            let ch = chars[i]
+            if let active = quote {
+                current.append(ch)
+                if ch == active { quote = nil }
+                i += 1
+                continue
+            }
+            if ch == "\"" || ch == "«" || ch == "“" {
+                quote = ch == "«" ? "»" : (ch == "“" ? "”" : ch)
+                current.append(ch)
+                i += 1
+                continue
+            }
+            if ch == ";" || ch == "\n" {
+                let trimmed = current.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { parts.append(trimmed) }
+                current = ""
+                i += 1
+                continue
+            }
+            if let skipped = conjunctionLength(chars, at: i) {
+                let trimmed = current.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { parts.append(trimmed) }
+                current = ""
+                i += skipped
+                continue
+            }
+            current.append(ch)
+            i += 1
+        }
+        let trimmed = current.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { parts.append(trimmed) }
+        return parts
+    }
+
+    private static func conjunctionLength(_ chars: [Character], at index: Int) -> Int? {
+        let rest = String(chars[index...]).lowercased()
+        for token in [" і ", " та ", " and ", ", і ", ", та "] {
+            if rest.hasPrefix(token) { return token.count }
+        }
+        return nil
+    }
+
+    private static func cleanName(_ raw: String) -> String {
+        var name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pairs: [(Character, Character)] = [("\"", "\""), ("«", "»"), ("“", "”"), ("'", "'")]
+        for (open, close) in pairs {
+            if name.first == open, name.last == close, name.count >= 2 {
+                name = String(name.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+                break
+            }
+        }
+        while name.last == "." || name.last == "!" || name.last == "?" {
+            name = String(name.dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return name
     }
 
     private static func parseOne(_ trimmed: String) -> ChatAction? {
@@ -242,7 +378,7 @@ enum ChatIntent {
                     let parts = splitRename(rest)
                     return ChatAction(entity: kind, verb: .update, name: parts.newName, fields: ["query": parts.query])
                 }
-                return ChatAction(entity: kind, verb: verb, name: rest, fields: [:])
+                return ChatAction(entity: kind, verb: verb, name: cleanName(rest), fields: [:])
             }
         }
         return nil
@@ -315,8 +451,8 @@ enum ChatIntent {
     }
 
     private static let createSpecs: [(ChatEntityKind, [String])] = [
-        (.goal, ["ціль:", "цілі:", "створи ціль", "створити ціль", "додай ціль", "додати ціль", "goal:"]),
-        (.project, ["проєкт:", "проект:", "створи проєкт", "створити проєкт", "створи проект", "додай проєкт", "project:"]),
+        (.goal, ["ціль:", "цілі:", "створи ціль", "створити ціль", "створив ціль", "додай ціль", "додати ціль", "goal:"]),
+        (.project, ["проєкт:", "проект:", "створи проєкт", "створити проєкт", "створи проект", "створив проєкт", "створила проєкт", "додай проєкт", "project:"]),
         (.habit, ["звичка:", "створи звичку", "створити звичку", "додай звичку", "habit:"]),
         (.note, ["нотатка:", "нотатки:", "створи нотатку", "створити нотатку", "додай нотатку", "note:"]),
         (.book, ["книга:", "створи книгу", "створити книгу", "додай книгу", "book:"]),
@@ -326,7 +462,7 @@ enum ChatIntent {
         (.budget, ["бюджет:", "створи бюджет", "створити бюджет", "budget:"]),
         (.folder, ["тека:", "папка:", "створи теку", "створити теку", "додай теку", "folder:"]),
         (.channel, ["канал:", "створи канал", "створити канал", "додай канал", "channel:"]),
-        (.task, ["задача:", "завдання:", "task:", "todo:", "створи задачу", "створити задачу", "додай задачу", "додати задачу"]),
+        (.task, ["задача:", "завдання:", "task:", "todo:", "створи задачу", "створити задачу", "створив задачу", "створила задачу", "додай задачу", "додати задачу", "додав задачу"]),
     ]
 
     private static let deleteSpecs: [(ChatEntityKind, [String])] = [
@@ -371,6 +507,9 @@ enum ChatIntent {
             let name = action.name.trimmingCharacters(in: .whitespacesAndNewlines)
             if name.isEmpty {
                 return "Як назвати \(action.entity.ukCreate)?"
+            }
+            if action.entity == .task, let project = action.fields["project"], !project.isEmpty {
+                return "Створив задачу «\(action.name)» у проєкті «\(project)». Збережу на хості при sync."
             }
             return "Створив \(action.entity.ukCreate) «\(action.name)». Збережу на хості при sync."
         case .update:

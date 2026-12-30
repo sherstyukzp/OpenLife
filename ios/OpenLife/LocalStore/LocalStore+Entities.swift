@@ -133,8 +133,13 @@ extension LocalStore {
         guard !name.isEmpty else { throw StoreError.emptyTitle }
         switch action.entity {
         case .task:
-            _ = try createTask(title: name)
-        case .goal, .project, .habit, .note, .book:
+            let projectId = try resolveProjectId(from: action.fields)
+            _ = try createTask(title: name, isInbox: projectId == nil, projectClientId: projectId)
+        case .project:
+            if exactNamed(name, in: chatCatalog().of(.project)) == nil {
+                _ = try insertLife(.project, name: name, fields: action.fields)
+            }
+        case .goal, .habit, .note, .book:
             _ = try insertLife(action.entity, name: name, fields: action.fields)
         case .budget:
             let bookId = try ensureDefaultBook()
@@ -228,6 +233,28 @@ extension LocalStore {
         default:
             break
         }
+    }
+
+    private func resolveProjectId(from fields: [String: String]) throws -> String? {
+        if let id = fields["project_client_id"]?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty {
+            return id
+        }
+        let raw = fields["project"] ?? fields["project_name"]
+        guard let name = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else {
+            return nil
+        }
+        if let match = exactNamed(name, in: chatCatalog().of(.project))
+            ?? ChatIntent.match(name, in: chatCatalog().of(.project), preferOpen: false)
+        {
+            return match.clientId
+        }
+        return try insertLife(.project, name: name, fields: [:])
+    }
+
+    private func exactNamed(_ name: String, in items: [ChatNamedItem]) -> ChatNamedItem? {
+        let needle = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !needle.isEmpty else { return nil }
+        return items.first { $0.name.lowercased() == needle }
     }
 
     @discardableResult

@@ -154,10 +154,28 @@ extension LocalStore {
     }
 
     func deleteMessages(in channelClientId: String) throws {
-        try db.run(
-            "DELETE FROM channel_messages WHERE channel_client_id = ?",
-            binds: [.text(channelClientId)]
-        )
+        let existing = messages(in: channelClientId)
+        try db.transaction {
+            for message in existing {
+                let payload = ChannelMessagePayload(
+                    body: message.content,
+                    channelClientId: message.channelClientId,
+                    role: message.role.rawValue
+                )
+                try enqueueLocked(
+                    entityType: "channel_message",
+                    clientId: message.clientId,
+                    op: "delete",
+                    payloadJSON: try payload.json(),
+                    baseVersion: message.baseVersion,
+                    version: message.version + 1
+                )
+            }
+            try db.run(
+                "DELETE FROM channel_messages WHERE channel_client_id = ?",
+                binds: [.text(channelClientId)]
+            )
+        }
         try reloadChannelMessages()
     }
 }

@@ -94,6 +94,29 @@ final class LocalStoreTests: XCTestCase {
         XCTAssertEqual(store.channels(in: home.clientId).map(\.name), ["openlife-ios"])
     }
 
+    func testDeleteFolderUnfilesChannels() throws {
+        let store = try LocalStore.inMemory()
+        let folder = try store.createFolder(name: "Робота")
+        let channel = try store.createChannel(name: "чат", folderClientId: folder.clientId)
+        try store.deleteFolder(clientId: folder.clientId)
+        XCTAssertTrue(store.folders.isEmpty)
+        XCTAssertNil(store.channel(clientId: channel.clientId)?.folderClientId)
+        XCTAssertTrue(store.unfiledChannels().contains { $0.clientId == channel.clientId })
+        XCTAssertTrue(try store.pendingMutations().contains { $0.entityType == "folder" && $0.op == "delete" })
+    }
+
+    func testClearChannelHistoryRemovesMessagesAndEnqueuesDeletes() throws {
+        let store = try LocalStore.inMemory()
+        try store.seedDemoWorkspace()
+        let channel = store.channels.first { $0.name == "tacticmap-ua" }!
+        _ = try store.createMessage(channelClientId: channel.clientId, body: "привіт")
+        _ = try store.createMessage(channelClientId: channel.clientId, body: "відповідь", role: .assistant)
+        try store.deleteMessages(in: channel.clientId)
+        XCTAssertTrue(store.messages(in: channel.clientId).isEmpty)
+        let deletes = try store.pendingMutations().filter { $0.entityType == "channel_message" && $0.op == "delete" }
+        XCTAssertEqual(deletes.count, 2)
+    }
+
     func testDeleteChannelRemovesIt() throws {
         let store = try LocalStore.inMemory()
         let folder = try store.createFolder(name: "Робота")
@@ -309,6 +332,28 @@ final class ChatIntentTests: XCTestCase {
         XCTAssertEqual(actions[1].name, "chat-task-1")
     }
 
+    func testOneSentenceCreatesProjectAndTask() {
+        let text = "В проекті \"покупка авто\" створив задачу \"порахувати всі гроші.\""
+        let actions = ChatIntent.parseAll(text)
+        XCTAssertEqual(actions.count, 2)
+        XCTAssertEqual(actions[0].entity, .project)
+        XCTAssertEqual(actions[0].verb, .create)
+        XCTAssertEqual(actions[0].name, "покупка авто")
+        XCTAssertEqual(actions[1].entity, .task)
+        XCTAssertEqual(actions[1].verb, .create)
+        XCTAssertEqual(actions[1].name, "порахувати всі гроші")
+        XCTAssertEqual(actions[1].fields["project"], "покупка авто")
+    }
+
+    func testConjunctionCreatesGoalAndTask() {
+        let actions = ChatIntent.parseAll("створи ціль пробіжка і задачу купити молоко")
+        XCTAssertEqual(actions.count, 2)
+        XCTAssertEqual(actions[0].entity, .goal)
+        XCTAssertEqual(actions[0].name, "пробіжка")
+        XCTAssertEqual(actions[1].entity, .task)
+        XCTAssertEqual(actions[1].name, "купити молоко")
+    }
+
     func testChatCreatesGoalAndTaskPendingMutations() throws {
         let store = try LocalStore.inMemory()
         let inbox = store.inbox!.clientId
@@ -322,6 +367,22 @@ final class ChatIntentTests: XCTestCase {
         XCTAssertEqual(store.tasks.first?.title, "chat-task-1")
         let types = try store.pendingMutations().map(\.entityType)
         XCTAssertTrue(types.contains("goal"))
+        XCTAssertTrue(types.contains("task"))
+    }
+
+    func testChatCreatesProjectAndLinkedTaskFromOneSentence() throws {
+        let store = try LocalStore.inMemory()
+        let text = "В проекті \"покупка авто\" створив задачу \"порахувати всі гроші.\""
+        let result = ChatIntent.stub(userText: text, catalog: store.chatCatalog())
+        XCTAssertEqual(result.actions.count, 2)
+        for action in result.actions { try store.apply(action) }
+        let project = store.lifeEntities.first { $0.entity == .project }
+        XCTAssertEqual(project?.name, "покупка авто")
+        XCTAssertEqual(store.tasks.first?.title, "порахувати всі гроші")
+        XCTAssertEqual(store.tasks.first?.projectClientId, project?.clientId)
+        XCTAssertEqual(store.lifeEntities.filter { $0.entity == .project }.count, 1)
+        let types = try store.pendingMutations().map(\.entityType)
+        XCTAssertTrue(types.contains("project"))
         XCTAssertTrue(types.contains("task"))
     }
 

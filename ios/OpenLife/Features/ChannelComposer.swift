@@ -18,9 +18,8 @@ struct ChannelComposer: View {
                 RoundedRectangle(cornerRadius: 26, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.08))
             )
-            .padding(.horizontal, 12)
+            .padding(.horizontal)
             .padding(.vertical, 8)
-            .background(Color(.systemGroupedBackground))
             .alert("Потрібен доступ", isPresented: $showsMicPrompt) {
                 Button("OK", role: .cancel) {}
             } message: {

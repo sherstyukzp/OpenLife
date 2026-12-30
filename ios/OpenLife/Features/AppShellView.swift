@@ -15,6 +15,7 @@ struct AppShellView: View {
     @State private var newChannelFolderId: String?
     @State private var editingChannel: LocalChannel?
     @State private var channelPendingDelete: LocalChannel?
+    @State private var folderPendingDelete: LocalFolder?
 
     var body: some View {
         GeometryReader { geo in
@@ -38,6 +39,9 @@ struct AppShellView: View {
                         onEditChannel: openEditChannel,
                         onDeleteChannel: { channel in
                             channelPendingDelete = channel
+                        },
+                        onDeleteFolder: { folder in
+                            folderPendingDelete = folder
                         },
                         onSettings: {
                             drawerOpen = false
@@ -103,6 +107,25 @@ struct AppShellView: View {
         } message: {
             Text("Канал зникне з цього пристрою.")
         }
+        .confirmationDialog(
+            deleteFolderDialogTitle,
+            isPresented: Binding(
+                get: { folderPendingDelete != nil },
+                set: { if !$0 { folderPendingDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Видалити", role: .destructive) {
+                if let folder = folderPendingDelete {
+                    deleteFolder(folder)
+                }
+            }
+            Button("Скасувати", role: .cancel) {
+                folderPendingDelete = nil
+            }
+        } message: {
+            Text("Тека зникне. Канали з неї залишаться без теки.")
+        }
         .onAppear(perform: applyLaunchArguments)
         .task {
             await sync.probe(session: session)
@@ -120,12 +143,20 @@ struct AppShellView: View {
         return "Видалити канал?"
     }
 
+    private var deleteFolderDialogTitle: String {
+        if let name = folderPendingDelete?.name {
+            return "Видалити теку «\(name)»?"
+        }
+        return "Видалити теку?"
+    }
+
     @ViewBuilder
     private var workspace: some View {
         if let channel = activeChannel {
             ChannelWorkspaceView(
                 channel: channel,
                 onOpenDrawer: { drawerOpen = true },
+                onChannelDeleted: { selection = .inbox },
                 store: store,
                 llm: llm,
                 session: session,
@@ -136,6 +167,7 @@ struct AppShellView: View {
             ChannelWorkspaceView(
                 channel: fallbackInbox,
                 onOpenDrawer: { drawerOpen = true },
+                onChannelDeleted: { selection = .inbox },
                 store: store,
                 llm: llm,
                 session: session,
@@ -192,6 +224,15 @@ struct AppShellView: View {
             session.lastError = error.localizedDescription
         }
         channelPendingDelete = nil
+    }
+
+    private func deleteFolder(_ folder: LocalFolder) {
+        do {
+            try store.deleteFolder(clientId: folder.clientId)
+        } catch {
+            session.lastError = error.localizedDescription
+        }
+        folderPendingDelete = nil
     }
 
     private func applyLaunchArguments() {

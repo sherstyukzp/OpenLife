@@ -3,6 +3,7 @@ import SwiftUI
 struct ChannelWorkspaceView: View {
     var channel: LocalChannel
     var onOpenDrawer: () -> Void
+    var onChannelDeleted: () -> Void = {}
     @Bindable var store: LocalStore
     @Bindable var llm: LLMSettingsStore
     @Bindable var session: SessionStore
@@ -15,6 +16,8 @@ struct ChannelWorkspaceView: View {
     @State private var engine = ChatEngine(nlu: NluEngine.shared)
     @State private var isDraftDictated = false
     @State private var showingProviders = false
+    @State private var showingChannelActions = false
+    @State private var isNearBottom = true
     @Bindable private var speech = SpeechStore.shared
 
     var body: some View {
@@ -43,13 +46,27 @@ struct ChannelWorkspaceView: View {
                                         .id(message.clientId)
                                 }
                             }
+                            Color.clear
+                                .frame(height: 1)
+                                .id("bottom")
+                                .onAppear { isNearBottom = true }
+                                .onDisappear { isNearBottom = false }
                         }
                         .frame(maxWidth: .infinity)
                     }
-                    .onChange(of: messages.count) { _, _ in
-                        if let last = messages.last {
-                            proxy.scrollTo(last.clientId, anchor: .bottom)
+                    .scrollDismissesKeyboard(.interactively)
+                    .overlay(alignment: .bottomTrailing) {
+                        if !isNearBottom, !messages.isEmpty {
+                            scrollToBottomButton {
+                                scrollToBottom(proxy)
+                            }
                         }
+                    }
+                    .onChange(of: messages.count) { _, _ in
+                        scrollToBottom(proxy)
+                    }
+                    .onAppear {
+                        scrollToBottom(proxy)
                     }
                 }
                 composer
@@ -61,16 +78,41 @@ struct ChannelWorkspaceView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     drawerButton
                 }
+                ToolbarItem(placement: .principal) {
+                    Button {
+                        showingChannelActions = true
+                    } label: {
+                        Text(channel.name)
+                            .font(.headline)
+                            .foregroundStyle(.primary)
+                    }
+                    .accessibilityIdentifier("channelTitle")
+                    .accessibilityLabel(channel.name)
+                    .accessibilityHint("Редагувати канал або видалити історію")
+                }
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(channel.isInbox ? "inboxChat" : "channelChat")
             .onAppear(perform: reload)
             .onChange(of: channel.clientId) { _, _ in
                 draft = ""
+                isNearBottom = true
                 reload()
             }
         }
         .id(channel.clientId)
+        .sheet(isPresented: $showingChannelActions) {
+            ChannelEditorSheet(
+                store: store,
+                existing: channel,
+                onSaved: { _ in },
+                onDeleted: {
+                    onChannelDeleted()
+                },
+                onHistoryCleared: reload,
+                historyOnly: channel.isInbox
+            )
+        }
         .sheet(isPresented: $showingProviders) {
             NavigationStack {
                 LLMProvidersView(llm: llm, session: session, sync: sync)
@@ -149,6 +191,27 @@ struct ChannelWorkspaceView: View {
         }
     }
 
+    private func scrollToBottomButton(action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "chevron.down")
+                .font(.system(size: 18, weight: .semibold))
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .modifier(ScrollToBottomChrome())
+        .accessibilityIdentifier("scrollChatToBottom")
+        .accessibilityLabel("До останнього повідомлення")
+        .padding(.trailing)
+        .padding(.bottom, 8)
+        .transition(.opacity)
+    }
+
+    private func scrollToBottom(_ proxy: ScrollViewProxy) {
+        withAnimation { proxy.scrollTo("bottom", anchor: .bottom) }
+        isNearBottom = true
+    }
+
     private var drawerButton: some View {
         Button(action: onOpenDrawer) {
             Image(systemName: "line.3.horizontal")
@@ -210,4 +273,16 @@ struct ChannelWorkspaceView: View {
         sending = false
     }
 
+}
+
+private struct ScrollToBottomChrome: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: .circle)
+        } else {
+            content
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(Color.primary.opacity(0.08)))
+        }
+    }
 }

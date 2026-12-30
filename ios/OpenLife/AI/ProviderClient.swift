@@ -156,6 +156,8 @@ enum ChatSystemPrompt {
     op: create|update|delete|list + _task|_goal|_project|_habit|_note|_book|_account|_category|_transaction|_budget,
     complete_task, log_habit.
     Або {"op":"create","entity":"goal","name":"..."}.
+    В одному повідомленні можна кілька actions.
+    Задачу в проєкті: спочатку create_project, потім create_task з "project":"назва".
     Інференс на клієнті. Сервер OpenLife лише зберігає дані.
     """
 }

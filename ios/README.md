@@ -6,7 +6,7 @@ Open `ios/OpenLife.xcodeproj` in Xcode 16+ (iOS 17). Bundle id `com.ukropsoft.Op
 
 ## What this client does
 
-- **Duet-style drawer.** Top-left menu opens the sidebar. Default chat is **Усе**. Extra workspaces are channels grouped in folders; a channel can be edited or deleted (Усе cannot).
+- **Duet-style drawer.** Top-left menu opens the sidebar. Default chat is **Усе**. Extra workspaces are channels grouped in folders; a channel can be edited or deleted (Усе cannot). A folder can be deleted; its channels stay, unfiled. Tap the chat title to edit a channel or clear its history.
 - **Chat with AI.** Every channel, including **Усе**, is a conversation. The composer sends a message; the on-device stub (or a cloud provider key) replies. Entity CRUD happens from that turn and syncs via `/v1`. Messages stay on the channel they were written in.
 - **First install.** With no session, the app opens **Підключення**: server address, **Реєстрація** (name, email, password) and **Вхід** (email, password). Register is open; there is no invite code.
 - **Pairing.** Log in, or complete a pairing code on `/v1/auth/pair/complete`. Access and refresh JWTs plus `device_id` live in Keychain. A 401 retries once with `POST /v1/auth/refresh`.

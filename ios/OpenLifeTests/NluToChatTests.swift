@@ -195,6 +195,19 @@ final class NluToChatTests: XCTestCase {
         XCTAssertFalse(turn.reply.contains(ChatOnDeviceRouting.noModelPhrase))
     }
 
+    func testCompoundSentenceWinsOverSingleNluIntent() {
+        let turn = NluToChat.turn(
+            userText: "В проекті \"покупка авто\" створив задачу \"порахувати всі гроші.\"",
+            nlu: nlu("task_create", ["NAME": "порахувати всі гроші"]),
+            catalog: .empty
+        )
+        XCTAssertEqual(turn.actions.count, 2)
+        XCTAssertEqual(turn.actions[0].entity, .project)
+        XCTAssertEqual(turn.actions[1].entity, .task)
+        XCTAssertEqual(turn.actions[1].fields["project"], "покупка авто")
+        XCTAssertTrue(turn.routingReason.contains("nlu_phrase_multi"))
+    }
+
     func testUnmappedIntentHonestMessageListsSlots() {
         let turn = NluToChat.turn(
             userText: "додай тег робота",

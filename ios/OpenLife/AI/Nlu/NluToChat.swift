@@ -3,6 +3,15 @@ import Foundation
 enum NluToChat {
     static func turn(userText: String, nlu: NluResult, catalog: ChatCatalog) -> ChatTurnResult {
         let mapped = mapActions(nlu)
+        let phrase = ChatIntent.parseAll(userText)
+        if ChatIntent.prefersPhrase(phrase, over: mapped) {
+            return finish(
+                actions: phrase,
+                nlu: nlu,
+                catalog: catalog,
+                reason: "nlu_phrase_multi intent=\(nlu.intent)"
+            )
+        }
         if !mapped.isEmpty {
             return finish(
                 actions: mapped,
@@ -12,7 +21,6 @@ enum NluToChat {
             )
         }
 
-        let phrase = ChatIntent.parseAll(userText)
         if !phrase.isEmpty {
             return finish(
                 actions: phrase,

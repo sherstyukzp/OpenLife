@@ -92,7 +92,12 @@ final class LocalStore {
 
     /// Writes locally and enqueues a mutation. Does not wait for the network.
     @discardableResult
-    func createTask(title: String, notes: String? = nil, isInbox: Bool = true) throws -> LocalTask {
+    func createTask(
+        title: String,
+        notes: String? = nil,
+        isInbox: Bool = true,
+        projectClientId: String? = nil
+    ) throws -> LocalTask {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             throw StoreError.emptyTitle
@@ -100,6 +105,7 @@ final class LocalStore {
         let clientId = UUID().uuidString.lowercased()
         let mutationId = UUID().uuidString.lowercased()
         let ts = TimeStamp.now()
+        let inbox = projectClientId == nil ? isInbox : false
         let payload = TaskPayload(
             title: trimmed,
             notes: notes,
@@ -108,9 +114,9 @@ final class LocalStore {
             scheduledDate: nil,
             startTime: nil,
             endTime: nil,
-            isInbox: isInbox,
+            isInbox: inbox,
             sortOrder: 0,
-            projectClientId: nil,
+            projectClientId: projectClientId,
             goalClientId: nil
         )
         let payloadJSON = try payload.json()
@@ -121,13 +127,14 @@ final class LocalStore {
                     client_id, title, notes, priority, due_date, scheduled_date, start_time, end_time,
                     completed_at, is_inbox, sort_order, is_archived, project_client_id, goal_client_id,
                     created_at, updated_at, version, base_version
-                ) VALUES (?, ?, ?, 0, NULL, NULL, NULL, NULL, NULL, ?, 0, 0, NULL, NULL, ?, ?, 1, 0)
+                ) VALUES (?, ?, ?, 0, NULL, NULL, NULL, NULL, NULL, ?, 0, 0, ?, NULL, ?, ?, 1, 0)
                 """,
                 binds: [
                     .text(clientId),
                     .text(trimmed),
                     .opt(notes),
-                    .bool(isInbox),
+                    .bool(inbox),
+                    .opt(projectClientId),
                     .text(ts),
                     .text(ts),
                 ]

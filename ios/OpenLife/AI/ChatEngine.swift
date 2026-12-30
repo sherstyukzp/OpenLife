@@ -108,6 +108,22 @@ struct ChatEngine {
             )
             return result
         }
+        let clauses = ChatIntent.independentClauses(userText)
+        if clauses.count > 1 {
+            let result = await completeOnDeviceClauses(
+                clauses: clauses,
+                catalog: catalog,
+                nlu: nlu,
+                context: context
+            )
+            logOnDeviceBranch(
+                result: result,
+                path: "nlu_multi_clause",
+                predicted: result.nlu,
+                phraseStub: phraseStub
+            )
+            return result
+        }
         let predicted = await nlu.predict(userText)
         let result = ChatOnDeviceRouting.resolve(
             userText: userText,
@@ -118,6 +134,56 @@ struct ChatEngine {
         let path = predicted != nil ? "nlu_ok" : (context.runnablePackVersion != nil ? "nlu_predict_nil" : "no_runnable_pack")
         logOnDeviceBranch(result: result, path: path, predicted: predicted, phraseStub: phraseStub)
         return result
+    }
+
+    @MainActor
+    private func completeOnDeviceClauses(
+        clauses: [String],
+        catalog: ChatCatalog,
+        nlu: NluEngine,
+        context: ChatOnDeviceRouting.Context
+    ) async -> ChatTurnResult {
+        var actions: [ChatAction] = []
+        var replies: [String] = []
+        var lastNlu: NluResult?
+        var liveCatalog = catalog
+        for clause in clauses {
+            let predicted = await nlu.predict(clause)
+            lastNlu = predicted ?? lastNlu
+            var turn = ChatOnDeviceRouting.resolve(
+                userText: clause,
+                catalog: liveCatalog,
+                nlu: predicted,
+                context: context
+            )
+            if turn.actions.isEmpty {
+                let phrase = ChatIntent.parseAll(clause)
+                if !phrase.isEmpty {
+                    turn = ChatIntent.stub(userText: clause, catalog: liveCatalog)
+                }
+            }
+            actions.append(contentsOf: turn.actions)
+            if !turn.reply.isEmpty {
+                replies.append(turn.reply)
+            }
+            for action in turn.actions where action.verb == .create {
+                liveCatalog.items.append(
+                    ChatNamedItem(
+                        entity: action.entity,
+                        clientId: action.name,
+                        name: action.name,
+                        extra: action.fields
+                    )
+                )
+            }
+        }
+        return ChatTurnResult(
+            reply: replies.joined(separator: "\n"),
+            actions: actions,
+            usedStub: false,
+            nlu: lastNlu,
+            routingReason: "nlu_multi_clause count=\(clauses.count) applyCount=\(actions.count)"
+        )
     }
 
     @MainActor

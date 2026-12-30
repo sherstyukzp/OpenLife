@@ -12,6 +12,7 @@ final class DrawerUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Усе"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["Ваш основний канал"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["folder-Проєкти"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.descendants(matching: .any)["folderMenu-Проєкти"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.descendants(matching: .any)["channel-tacticmap-ua"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["channel-english"].exists)
         XCTAssertTrue(app.buttons["newChannel"].exists)

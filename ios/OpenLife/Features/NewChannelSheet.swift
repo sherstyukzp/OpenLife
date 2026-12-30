@@ -6,6 +6,8 @@ struct ChannelEditorSheet: View {
     var presetFolderId: String?
     var onSaved: (LocalChannel) -> Void
     var onDeleted: (() -> Void)?
+    var onHistoryCleared: (() -> Void)?
+    var historyOnly = false
 
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
@@ -17,49 +19,58 @@ struct ChannelEditorSheet: View {
     @State private var newFolderName = ""
     @State private var errorText: String?
     @State private var confirmDelete = false
+    @State private var confirmClearHistory = false
 
     private var isEditing: Bool { existing != nil }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Канал") {
-                    TextField("Назва", text: $name)
-                        .accessibilityIdentifier("channelName")
-                    TextField("Опис", text: $summary)
-                        .accessibilityIdentifier("channelSummary")
-                }
-                Section("Тека") {
-                    Picker("Група", selection: $folderId) {
-                        Text("Без теки").tag(Optional<String>.none)
-                        ForEach(store.folders) { folder in
-                            Text(folder.name).tag(Optional(folder.clientId))
+                if !historyOnly {
+                    Section("Канал") {
+                        TextField("Назва", text: $name)
+                            .accessibilityIdentifier("channelName")
+                        TextField("Опис", text: $summary)
+                            .accessibilityIdentifier("channelSummary")
+                    }
+                    Section("Тека") {
+                        Picker("Група", selection: $folderId) {
+                            Text("Без теки").tag(Optional<String>.none)
+                            ForEach(store.folders) { folder in
+                                Text(folder.name).tag(Optional(folder.clientId))
+                            }
                         }
-                    }
-                    .accessibilityIdentifier("channelFolder")
-                    Button("Нова тека") {
-                        showingNewFolder = true
-                    }
-                    .accessibilityIdentifier("newFolder")
-                }
-                Section("Вигляд") {
-                    Picker("Колір", selection: $tint) {
-                        ForEach(ChannelTint.allCases) { item in
-                            Text(item.title).tag(item)
+                        .accessibilityIdentifier("channelFolder")
+                        Button("Нова тека") {
+                            showingNewFolder = true
                         }
+                        .accessibilityIdentifier("newFolder")
                     }
-                    Picker("Іконка", selection: $symbol) {
-                        ForEach(ChannelSymbol.channelCases) { item in
-                            Label(item.title, systemImage: item.systemImage).tag(item)
+                    Section("Вигляд") {
+                        Picker("Колір", selection: $tint) {
+                            ForEach(ChannelTint.allCases) { item in
+                                Text(item.title).tag(item)
+                            }
+                        }
+                        Picker("Іконка", selection: $symbol) {
+                            ForEach(ChannelSymbol.channelCases) { item in
+                                Label(item.title, systemImage: item.systemImage).tag(item)
+                            }
                         }
                     }
                 }
                 if isEditing {
                     Section {
-                        Button("Видалити канал", role: .destructive) {
-                            confirmDelete = true
+                        Button("Видалити історію", role: .destructive) {
+                            confirmClearHistory = true
                         }
-                        .accessibilityIdentifier("deleteChannel")
+                        .accessibilityIdentifier("clearChannelHistory")
+                        if !historyOnly {
+                            Button("Видалити канал", role: .destructive) {
+                                confirmDelete = true
+                            }
+                            .accessibilityIdentifier("deleteChannel")
+                        }
                     }
                 }
                 if let errorText {
@@ -68,14 +79,16 @@ struct ChannelEditorSheet: View {
                     }
                 }
             }
-            .navigationTitle(isEditing ? "Канал" : "Новий канал")
+            .navigationTitle(historyOnly ? "Історія" : (isEditing ? "Канал" : "Новий канал"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Скасувати") { dismiss() }
+                    Button(historyOnly ? "Закрити" : "Скасувати") { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(isEditing ? "Зберегти" : "Створити") { save() }
-                        .accessibilityIdentifier("saveChannel")
+                if !historyOnly {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(isEditing ? "Зберегти" : "Створити") { save() }
+                            .accessibilityIdentifier("saveChannel")
+                    }
                 }
             }
             .alert("Нова тека", isPresented: $showingNewFolder) {
@@ -94,6 +107,16 @@ struct ChannelEditorSheet: View {
                 Button("Скасувати", role: .cancel) {}
             } message: {
                 Text("Канал зникне з цього пристрою.")
+            }
+            .confirmationDialog(
+                "Видалити історію «\(name)»?",
+                isPresented: $confirmClearHistory,
+                titleVisibility: .visible
+            ) {
+                Button("Видалити історію", role: .destructive) { clearHistory() }
+                Button("Скасувати", role: .cancel) {}
+            } message: {
+                Text("Повідомлення цього каналу зникнуть з цього пристрою.")
             }
             .onAppear(perform: hydrate)
         }
@@ -146,6 +169,18 @@ struct ChannelEditorSheet: View {
             try store.deleteChannel(clientId: existing.clientId)
             errorText = nil
             onDeleted?()
+            dismiss()
+        } catch {
+            errorText = error.localizedDescription
+        }
+    }
+
+    private func clearHistory() {
+        guard let existing else { return }
+        do {
+            try store.deleteMessages(in: existing.clientId)
+            errorText = nil
+            onHistoryCleared?()
             dismiss()
         } catch {
             errorText = error.localizedDescription
