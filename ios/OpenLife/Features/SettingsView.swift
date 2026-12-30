@@ -5,21 +5,24 @@ struct SettingsView: View {
     @Bindable var llm: LLMSettingsStore
     @Bindable var sync: SyncEngine
     @Bindable var store: LocalStore
-    @Bindable private var models = ModelStore.shared
+    @Bindable var developerMode: DeveloperModeStore
+    @Bindable var mcp: MCPSettingsStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var showingConnect = false
-    @State private var nluRuntimeStatus = NluEngine.shared.runtimeStatus
+    @State private var showingServerSetup = false
 
     var body: some View {
         NavigationStack {
             Form {
                 accountSection
-                hostSection
-                syncSection
+                if showServerSection {
+                    serverShortcutSection
+                }
+                syncStatusSection
                 modelsSection
-                llmSection
-                ownProviderSection
+                workModeSection
+                integrationsSection
             }
             .navigationTitle("Налаштування")
             .toolbar {
@@ -29,24 +32,23 @@ struct SettingsView: View {
                 }
             }
             .task {
-                models.reloadInstalled()
-                await refreshCommandNluStatus()
                 await sync.probe(session: session)
                 await llm.refreshLanConfig(baseURL: sync.lastHost, token: session.accessToken)
-            }
-            .onChange(of: models.isPulling) { _, pulling in
-                guard !pulling else { return }
-                Task { await refreshCommandNluStatus() }
+                if session.isPaired {
+                    await sync.syncNow(store: store, session: session)
+                }
             }
             .sheet(isPresented: $showingConnect) {
-                ConnectView(
-                    session: session,
-                    onConnected: { showingConnect = false },
-                    showOfflineEntry: false,
-                    embeddedInSettings: true
-                )
+                AuthSheetView(session: session, mode: .login, onSuccess: { showingConnect = false })
+            }
+            .sheet(isPresented: $showingServerSetup) {
+                ServerSetupSheet(session: session)
             }
         }
+    }
+
+    private var showServerSection: Bool {
+        !session.isPaired
     }
 
     private var accountSection: some View {
@@ -69,172 +71,86 @@ struct SettingsView: View {
         }
     }
 
-    private var hostSection: some View {
+    private var serverShortcutSection: some View {
         Section {
-            TextField(ServerUrlHints.lanPlaceholder, text: $session.lanURL)
-                .textInputAutocapitalization(.never)
-                .keyboardType(.URL)
-                .accessibilityIdentifier("settingsLanURL")
-            TextField(ServerUrlHints.tailscalePlaceholder, text: $session.tailscaleURL)
-                .textInputAutocapitalization(.never)
-                .keyboardType(.URL)
+            Button("Адреса сервера та pairing") {
+                showingServerSetup = true
+            }
         } header: {
             Text("Сервер")
-        } footer: {
-            Text(ServerUrlHints.lanSupportingText)
         }
     }
 
-    private var syncSection: some View {
-        Section("Синхронізація") {
-            LabeledContent("Черга") {
-                Text("\(pendingCount) мутацій")
+    private var syncStatusSection: some View {
+        Section {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(sync.hostReachable ? Color.green : Color.orange)
+                    .frame(width: 8, height: 8)
+                Text(sync.hostReachable ? "Хост доступний" : "Офлайн / хост недоступний")
+                Spacer()
+                if sync.isSyncing {
+                    ProgressView()
+                }
             }
             if let message = sync.lastMessage {
                 Text(message).font(.footnote).foregroundStyle(.secondary)
             }
-            Button(sync.isSyncing ? "Синхронізація…" : "Синхронізувати") {
+            if pendingCount > 0 {
+                Text("У черзі \(pendingCount) змін")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            Button("Оновити зараз") {
                 Task { await sync.syncNow(store: store, session: session) }
             }
             .disabled(sync.isSyncing)
+            .accessibilityIdentifier("syncRefresh")
+        } header: {
+            Text("Синхронізація")
         }
     }
 
     private var modelsSection: some View {
         Section("Моделі") {
-            if models.installed.isEmpty {
-                Text("Голосова й командна моделі ще не завантажені")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(models.installed) { item in
-                    LabeledContent(item.kind) {
-                        Text(item.version).font(.caption.monospaced())
-                    }
-                }
+            NavigationLink("Голосові моделі") {
+                VoiceModelsView(session: session, sync: sync)
             }
-            if let message = models.lastMessage {
-                Text(message).font(.footnote).foregroundStyle(.secondary)
+            .accessibilityIdentifier("voiceModelsLink")
+            NavigationLink("Командні моделі") {
+                CommandModelsView(session: session, sync: sync)
             }
-            Button(models.isPulling ? "Завантаження…" : "Оновити з сервера") {
-                Task { await models.pull(baseURL: sync.lastHost, token: session.accessToken) }
-            }
-            .disabled(models.isPulling)
-            .accessibilityIdentifier("refreshModels")
-            LabeledContent("Command NLU") {
-                Text(nluRuntimeStatus)
-                    .font(.caption)
-                    .multilineTextAlignment(.trailing)
-            }
+            .accessibilityIdentifier("commandModelsLink")
         }
     }
 
-    /// TacticMap-style picker: one explicit mode, no autofailover, MCP is not an option.
-    private var llmSection: some View {
+    private var workModeSection: some View {
         Section {
-            Picker("Режим", selection: modeBinding) {
-                ForEach(InferenceMode.allCases) { mode in
-                    Label(mode.title, systemImage: mode.systemImage).tag(mode)
-                }
-            }
-            .pickerStyle(.inline)
-            .accessibilityIdentifier("llmModePicker")
-            Text(llm.mode.subtitle)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            if llm.mode == .lanSidecar {
-                LabeledContent("Sidecar") {
-                    Text(lanSidecarLabel)
-                }
-            }
-            if let error = llm.lastError {
-                Text(error).font(.footnote).foregroundStyle(.red)
-            }
+            Toggle("Режим розробника", isOn: $developerMode.isEnabled)
+                .accessibilityIdentifier("developerModeToggle")
         } header: {
-            Text("Модель")
+            Text("Режим роботи")
         } footer: {
-            Text("Режим обираєте ви. Немає автоперемикання, якщо LAN чи вендор недоступні. MCP не є пунктом пікера.")
+            Text("Після відповіді моделі на пристрої запитує, чи результат був правильним — для збору зворотного звʼязку.")
         }
     }
 
-    private var ownProviderSection: some View {
-        Group {
-            if llm.mode == .ownProvider {
-                Section("Власний провайдер") {
-                    Picker("Вендор", selection: kindBinding) {
-                        ForEach(OwnProviderKind.allCases) { kind in
-                            Text(kind.title).tag(kind)
-                        }
-                    }
-                    TextField("Base URL", text: $llm.ownBaseURL)
-                        .textInputAutocapitalization(.never)
-                        .keyboardType(.URL)
-                        .autocorrectionDisabled()
-                    TextField("Модель", text: $llm.ownModel)
-                        .textInputAutocapitalization(.never)
-                    SecureField(llm.ownKind.keyPlaceholder, text: $llm.keyDraft)
-                    if llm.hasOwnKey {
-                        Text("Ключ збережено в Keychain").font(.footnote).foregroundStyle(.secondary)
-                    }
-                    Button("Зберегти ключ") {
-                        llm.saveOwnProvider()
-                        Task { await pushKeyToHost() }
-                    }
-                    if llm.hasOwnKey {
-                        Button("Видалити ключ", role: .destructive) { llm.removeOwnKey() }
-                    }
-                }
+    private var integrationsSection: some View {
+        Section {
+            NavigationLink("Провайдери LLM") {
+                LLMProvidersView(llm: llm, session: session, sync: sync)
             }
+            .accessibilityIdentifier("llmProvidersLink")
+            NavigationLink("MCP") {
+                MCPSettingsView(mcp: mcp)
+            }
+            .accessibilityIdentifier("mcpSettingsLink")
+        } header: {
+            Text("ШІ та інтеграції")
         }
     }
 
     private var pendingCount: Int {
         (try? store.pendingCount()) ?? 0
-    }
-
-    private var lanSidecarLabel: String {
-        switch llm.lanConfigEnabled {
-        case true: return "ключ на LAN"
-        case false: return "недоступний"
-        case nil: return "не перевірено"
-        }
-    }
-
-    private func pushKeyToHost() async {
-        guard let host = sync.lastHost, let token = session.accessToken else { return }
-        guard let key = KeychainStore.load(account: llm.ownKind.keychainAccount), !key.isEmpty else { return }
-        do {
-            _ = try await APIClient().putLlmKey(
-                baseURL: host,
-                token: token,
-                body: LlmKeyRequest(
-                    kind: llm.ownKind.rawValue,
-                    baseURL: llm.ownBaseURL,
-                    model: llm.ownModel,
-                    apiKey: key
-                )
-            )
-        } catch {
-            llm.lastError = error.localizedDescription
-        }
-    }
-
-    private var modeBinding: Binding<InferenceMode> {
-        Binding(
-            get: { llm.mode },
-            set: { llm.setMode($0) }
-        )
-    }
-
-    private var kindBinding: Binding<OwnProviderKind> {
-        Binding(
-            get: { llm.ownKind },
-            set: { llm.setOwnKind($0) }
-        )
-    }
-
-    private func refreshCommandNluStatus() async {
-        await NluEngine.shared.refreshRuntime()
-        nluRuntimeStatus = NluEngine.shared.runtimeStatus
     }
 }

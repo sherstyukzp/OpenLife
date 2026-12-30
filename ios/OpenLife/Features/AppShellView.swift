@@ -5,6 +5,8 @@ struct AppShellView: View {
     @Bindable var store: LocalStore
     @Bindable var llm: LLMSettingsStore
     @Bindable var sync: SyncEngine
+    @Bindable var developerMode: DeveloperModeStore
+    @Bindable var mcp: MCPSettingsStore
 
     @State private var drawerOpen = false
     @State private var selection: WorkspaceID = .inbox
@@ -51,9 +53,15 @@ struct AppShellView: View {
             }
             .animation(.easeOut(duration: 0.22), value: drawerOpen)
         }
-        .preferredColorScheme(.dark)
         .sheet(isPresented: $showingSettings) {
-            SettingsView(session: session, llm: llm, sync: sync, store: store)
+            SettingsView(
+                session: session,
+                llm: llm,
+                sync: sync,
+                store: store,
+                developerMode: developerMode,
+                mcp: mcp
+            )
         }
         .sheet(isPresented: $showingNewChannel) {
             ChannelEditorSheet(store: store, presetFolderId: newChannelFolderId) { channel in
@@ -118,7 +126,8 @@ struct AppShellView: View {
                 store: store,
                 llm: llm,
                 session: session,
-                sync: sync
+                sync: sync,
+                developerMode: developerMode
             )
         } else {
             ChannelWorkspaceView(
@@ -127,7 +136,8 @@ struct AppShellView: View {
                 store: store,
                 llm: llm,
                 session: session,
-                sync: sync
+                sync: sync,
+                developerMode: developerMode
             )
         }
     }

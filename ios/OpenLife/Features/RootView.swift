@@ -5,12 +5,21 @@ struct RootView: View {
     @Bindable var store: LocalStore
     @Bindable var llm: LLMSettingsStore
     @Bindable var sync: SyncEngine
+    @Bindable var developerMode: DeveloperModeStore
+    @Bindable var mcp: MCPSettingsStore
 
     var body: some View {
         if session.hasEnteredApp {
-            AppShellView(session: session, store: store, llm: llm, sync: sync)
+            AppShellView(
+                session: session,
+                store: store,
+                llm: llm,
+                sync: sync,
+                developerMode: developerMode,
+                mcp: mcp
+            )
         } else {
-            ConnectView(session: session, onConnected: {})
+            WelcomeView(session: session, onConnected: {})
         }
     }
 }

@@ -48,7 +48,7 @@ struct DrawerView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("OpenLife")
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                 HStack(spacing: 6) {
                     Circle()
                         .fill(hostReachable ? Color.green : Color.orange)
@@ -82,7 +82,7 @@ struct DrawerView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(InboxChannel.name)
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                     Text(InboxChannel.summary)
                         .font(.caption)
                         .foregroundStyle(DrawerPalette.secondary)
@@ -112,10 +112,10 @@ struct DrawerView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "folder")
                             .font(.body)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(.primary)
                         Text(folder.name)
                             .font(.body.weight(.medium))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(.primary)
                         if folder.isExpanded {
                             Image(systemName: "chevron.down")
                                 .font(.caption.weight(.semibold))
@@ -139,7 +139,7 @@ struct DrawerView: View {
                 } label: {
                     Image(systemName: "plus")
                         .font(.body.weight(.medium))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                         .frame(width: 28, height: 28)
                 }
                 .accessibilityLabel("Новий канал у теці \(folder.name)")
@@ -172,7 +172,7 @@ struct DrawerView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(channel.name)
                                 .font(.body.weight(.medium))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(.primary)
                                 .lineLimit(1)
                             if let summary = channel.summary, !summary.isEmpty {
                                 Text(summary)
@@ -224,7 +224,7 @@ struct DrawerView: View {
                     .font(.body.weight(.semibold))
                 Spacer()
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(.primary)
             .padding(.vertical, 8)
         }
         .accessibilityIdentifier("newChannel")
@@ -245,7 +245,7 @@ struct OpenLifeMark: View {
                 .fill(Color(red: 1.0, green: 0.55, blue: 0.38))
             Image(systemName: "leaf.fill")
                 .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .offset(x: 0.5, y: 0.5)
         }
         .accessibilityHidden(true)
@@ -266,11 +266,11 @@ private struct ElbowGlyph: View {
 }
 
 enum DrawerPalette {
-    static let background = Color(red: 0.05, green: 0.05, blue: 0.05)
-    static let selected = Color.white.opacity(0.12)
-    static let secondary = Color.white.opacity(0.45)
-    static let hairline = Color.white.opacity(0.12)
-    static let elbow = Color.white.opacity(0.22)
+    static let background = Color(.systemBackground)
+    static let selected = Color.primary.opacity(0.08)
+    static let secondary = Color.secondary
+    static let hairline = Color.primary.opacity(0.12)
+    static let elbow = Color.secondary.opacity(0.5)
 }
 
 extension ChannelTint {

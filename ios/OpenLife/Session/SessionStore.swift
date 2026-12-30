@@ -10,10 +10,12 @@ final class SessionStore {
     private static let deviceAccount = "session.deviceId"
     private static let lanURLKey = "host.lanURL"
     private static let tailscaleURLKey = "host.tailscaleURL"
+    private static let serverContextKey = "host.activeContext"
     private static let offlineOnlyKey = "session.offlineOnly"
 
     var lanURL: String
     var tailscaleURL: String
+    var serverContext: ServerContext
     var deviceId: String
     var isPaired: Bool
     var offlineOnly: Bool
@@ -23,6 +25,8 @@ final class SessionStore {
         let defaults = UserDefaults.standard
         lanURL = defaults.string(forKey: Self.lanURLKey) ?? ""
         tailscaleURL = defaults.string(forKey: Self.tailscaleURLKey) ?? ""
+        serverContext = ServerContext(rawValue: defaults.string(forKey: Self.serverContextKey) ?? "")
+            ?? .homeLAN
         if let existing = KeychainStore.load(account: Self.deviceAccount), !existing.isEmpty {
             deviceId = existing
         } else {
@@ -63,13 +67,45 @@ final class SessionStore {
     func saveHosts() {
         UserDefaults.standard.set(lanURL.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Self.lanURLKey)
         UserDefaults.standard.set(tailscaleURL.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Self.tailscaleURLKey)
+        UserDefaults.standard.set(serverContext.rawValue, forKey: Self.serverContextKey)
+    }
+
+    func setServerContext(_ context: ServerContext) {
+        serverContext = context
+        saveHosts()
+    }
+
+    var activeServerURL: String {
+        get {
+            switch serverContext {
+            case .homeLAN: return lanURL
+            case .tailscale: return tailscaleURL
+            }
+        }
+        set {
+            switch serverContext {
+            case .homeLAN: lanURL = newValue
+            case .tailscale: tailscaleURL = newValue
+            }
+        }
     }
 
     func candidateURLs() -> [String] {
-        [lanURL, tailscaleURL]
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .map { $0.hasSuffix("/") ? String($0.dropLast()) : $0 }
+        let primary = normalizedURL(activeServerURL)
+        let secondary: String? = switch serverContext {
+        case .homeLAN: normalizedURL(tailscaleURL)
+        case .tailscale: normalizedURL(lanURL)
+        }
+        return [primary, secondary]
+            .compactMap { $0 }
             .filter { !$0.isEmpty }
+    }
+
+    private func normalizedURL(_ raw: String) -> String? {
+        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        while text.hasSuffix("/") { text.removeLast() }
+        return text
     }
 
     func applyTokens(access: String, refresh: String) {

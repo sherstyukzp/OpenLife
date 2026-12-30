@@ -9,11 +9,15 @@ final class LLMSettingsStore {
     private static let kindKey = "llm.ownKind"
     private static let urlKey = "llm.ownBaseURL"
     private static let modelKey = "llm.ownModel"
+    private static let profilesKey = "llm.profiles"
+    private static let activeProfileKey = "llm.activeProfileId"
 
     var mode: InferenceMode
     var ownKind: OwnProviderKind
     var ownBaseURL: String
     var ownModel: String
+    var profiles: [LLMProviderProfile]
+    var activeProfileId: String?
     var keyDraft: String = ""
     var lastError: String?
     var lanConfigEnabled: Bool?
@@ -26,10 +30,98 @@ final class LLMSettingsStore {
         ownKind = OwnProviderKind(rawValue: defaults.string(forKey: Self.kindKey) ?? "") ?? .openrouter
         ownBaseURL = defaults.string(forKey: Self.urlKey) ?? OwnProviderKind.openrouter.defaultBaseURL
         ownModel = defaults.string(forKey: Self.modelKey) ?? ""
+        if let data = defaults.data(forKey: Self.profilesKey),
+           let decoded = try? JSONDecoder().decode([LLMProviderProfile].self, from: data),
+           !decoded.isEmpty
+        {
+            profiles = decoded
+        } else {
+            let legacyId = "legacy"
+            profiles = [
+                LLMProviderProfile(
+                    id: legacyId,
+                    displayName: ownKind.title,
+                    kind: ownKind,
+                    baseURL: ownBaseURL,
+                    model: ownModel
+                )
+            ]
+            if let legacyKey = KeychainStore.load(account: ownKind.keychainAccount), !legacyKey.isEmpty {
+                KeychainStore.save(account: "llm.provider.\(legacyId).apiKey", value: legacyKey)
+            }
+        }
+        activeProfileId = defaults.string(forKey: Self.activeProfileKey) ?? profiles.first?.id
+        applyActiveProfileToLegacyFields()
+    }
+
+    var activeProfile: LLMProviderProfile? {
+        guard let activeProfileId else { return profiles.first }
+        return profiles.first { $0.id == activeProfileId } ?? profiles.first
+    }
+
+    func setActiveProfile(_ id: String) {
+        guard profiles.contains(where: { $0.id == id }) else { return }
+        activeProfileId = id
+        defaults.set(id, forKey: Self.activeProfileKey)
+        applyActiveProfileToLegacyFields()
+    }
+
+    func upsertProfile(_ profile: LLMProviderProfile) {
+        if let index = profiles.firstIndex(where: { $0.id == profile.id }) {
+            profiles[index] = profile
+        } else {
+            profiles.append(profile)
+        }
+        persistProfiles()
+        if activeProfileId == profile.id || activeProfileId == nil {
+            setActiveProfile(profile.id)
+        }
+    }
+
+    func removeProfile(id: String) {
+        KeychainStore.delete(account: "llm.provider.\(id).apiKey")
+        profiles.removeAll { $0.id == id }
+        if profiles.isEmpty {
+            let fresh = LLMProviderProfile.makeDefault(kind: .openrouter)
+            profiles = [fresh]
+            setActiveProfile(fresh.id)
+        } else if activeProfileId == id {
+            setActiveProfile(profiles[0].id)
+        }
+        persistProfiles()
+    }
+
+    func saveKey(for profileId: String) {
+        let trimmed = keyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let profile = profiles.first(where: { $0.id == profileId }) else { return }
+        KeychainStore.save(account: profile.keychainAccount, value: trimmed)
+        keyDraft = ""
+    }
+
+    func hasKey(for profile: LLMProviderProfile) -> Bool {
+        !(KeychainStore.load(account: profile.keychainAccount) ?? "").isEmpty
+    }
+
+    private func persistProfiles() {
+        guard let data = try? JSONEncoder().encode(profiles) else { return }
+        defaults.set(data, forKey: Self.profilesKey)
+    }
+
+    private func applyActiveProfileToLegacyFields() {
+        guard let profile = activeProfile else { return }
+        ownKind = profile.kind
+        ownBaseURL = profile.baseURL
+        ownModel = profile.model
+        defaults.set(ownKind.rawValue, forKey: Self.kindKey)
+        defaults.set(ownBaseURL, forKey: Self.urlKey)
+        defaults.set(ownModel, forKey: Self.modelKey)
     }
 
     var hasOwnKey: Bool {
-        !(KeychainStore.load(account: ownKind.keychainAccount) ?? "").isEmpty
+        if let profile = activeProfile {
+            return hasKey(for: profile)
+        }
+        return !(KeychainStore.load(account: ownKind.keychainAccount) ?? "").isEmpty
     }
 
     var runtime: LLMRuntime {
@@ -58,12 +150,18 @@ final class LLMSettingsStore {
     }
 
     func saveOwnProvider() {
+        ownBaseURL = LLMURL.normalize(ownBaseURL)
+        if var profile = activeProfile {
+            profile.kind = ownKind
+            profile.baseURL = ownBaseURL
+            profile.model = ownModel
+            upsertProfile(profile)
+        }
         let trimmedKey = keyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmedKey.isEmpty {
-            KeychainStore.save(account: ownKind.keychainAccount, value: trimmedKey)
+        if !trimmedKey.isEmpty, let profile = activeProfile {
+            KeychainStore.save(account: profile.keychainAccount, value: trimmedKey)
             keyDraft = ""
         }
-        ownBaseURL = LLMURL.normalize(ownBaseURL)
         defaults.set(ownKind.rawValue, forKey: Self.kindKey)
         defaults.set(ownBaseURL, forKey: Self.urlKey)
         defaults.set(ownModel, forKey: Self.modelKey)
@@ -71,7 +169,11 @@ final class LLMSettingsStore {
     }
 
     func removeOwnKey() {
-        KeychainStore.delete(account: ownKind.keychainAccount)
+        if let profile = activeProfile {
+            KeychainStore.delete(account: profile.keychainAccount)
+        } else {
+            KeychainStore.delete(account: ownKind.keychainAccount)
+        }
         keyDraft = ""
     }
 
@@ -108,13 +210,15 @@ final class LLMSettingsStore {
     }
 
     func snapshot() -> LLMRuntimeSnapshot {
-        LLMRuntimeSnapshot(
+        let profile = activeProfile
+        let account = profile?.keychainAccount ?? ownKind.keychainAccount
+        return LLMRuntimeSnapshot(
             mode: mode,
-            ownKind: ownKind,
-            baseURL: ownBaseURL,
-            model: ownModel,
+            ownKind: profile?.kind ?? ownKind,
+            baseURL: profile?.baseURL ?? ownBaseURL,
+            model: profile?.model ?? ownModel,
             hasKey: hasOwnKey,
-            localKey: KeychainStore.load(account: ownKind.keychainAccount)
+            localKey: KeychainStore.load(account: account)
         )
     }
 
