@@ -18,6 +18,7 @@ enum ChatOnDeviceRouting {
     context: Context
   ) -> ChatTurnResult {
     if let nlu {
+      // Pack loaded and NLU returned an intent: never fall through to the no-model stub.
       return NluToChat.turn(userText: userText, nlu: nlu, catalog: catalog)
     }
     return fallback(userText: userText, catalog: catalog, context: context)
@@ -35,10 +36,14 @@ enum ChatOnDeviceRouting {
         detail = context.loadError ?? "ORT ще не завантажив модель"
       }
       let head = "Не вдалося розпізнати команду (command \(version)). \(detail)."
+      let reason = context.isModelLoaded
+        ? "fallback_inference_nil pack=\(version) \(stub.routingReason)"
+        : "fallback_model_not_loaded pack=\(version) \(stub.routingReason)"
       return ChatTurnResult(
         reply: composeReply(head: head, stub: stub),
         actions: stub.actions,
-        usedStub: true
+        usedStub: true,
+        routingReason: reason
       )
     }
     if let audit = context.packAuditSummary, !audit.isEmpty {
@@ -48,10 +53,17 @@ enum ChatOnDeviceRouting {
       return ChatTurnResult(
         reply: composeReply(head: head, stub: stub),
         actions: stub.actions,
-        usedStub: true
+        usedStub: true,
+        routingReason: "fallback_pack_invalid \(stub.routingReason)"
       )
     }
-    return stub
+    var result = stub
+    if result.routingReason.isEmpty {
+      result.routingReason = "fallback_no_pack"
+    } else {
+      result.routingReason = "fallback_no_pack \(result.routingReason)"
+    }
+    return result
   }
 
   private static func composeReply(head: String, stub: ChatTurnResult) -> String {

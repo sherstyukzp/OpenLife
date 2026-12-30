@@ -129,6 +129,8 @@ struct ChatTurnResult: Equatable, Sendable {
     var actions: [ChatAction]
     var usedStub: Bool
     var nlu: NluResult? = nil
+    /// Developer diagnostics: why this turn stubbed, clarified, or executed.
+    var routingReason: String = ""
 }
 
 enum ChatIntent {
@@ -147,22 +149,35 @@ enum ChatIntent {
     static func stub(userText: String, catalog: ChatCatalog) -> ChatTurnResult {
         let actions = parseAll(userText)
         let reply: String
+        let reason: String
         if actions.isEmpty {
             reply = "Немає моделі на пристрої. Напишіть «ціль: chat-goal-1» або «задача: chat-task-1».\n\(stubNote)"
+            reason = "phrase_stub_no_parse"
         } else {
-            reply = actions.map { stubLine($0, catalog: catalog) }.joined(separator: "\n") + "\n" + stubNote
+            reply = actions.map { replyLine($0, catalog: catalog) }.joined(separator: "\n") + "\n" + stubNote
+            reason = "phrase_stub_parsed \(actions.map { "\($0.entity.rawValue)_\($0.verb.rawValue)" }.joined(separator: ","))"
         }
-        return ChatTurnResult(reply: reply, actions: actions, usedStub: true)
+        return ChatTurnResult(reply: reply, actions: actions, usedStub: true, routingReason: reason)
     }
 
     static func mergeProviderReply(_ raw: String, userText: String, catalog: ChatCatalog) -> ChatTurnResult {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if let parsed = extractJSON(from: trimmed) {
-            return ChatTurnResult(reply: parsed.reply, actions: parsed.actions, usedStub: false)
+            return ChatTurnResult(
+                reply: parsed.reply,
+                actions: parsed.actions,
+                usedStub: false,
+                routingReason: "provider_json"
+            )
         }
         let fallback = stub(userText: userText, catalog: catalog)
         let reply = trimmed.isEmpty ? fallback.reply : trimmed
-        return ChatTurnResult(reply: reply, actions: fallback.actions, usedStub: false)
+        return ChatTurnResult(
+            reply: reply,
+            actions: fallback.actions,
+            usedStub: false,
+            routingReason: "provider_text \(fallback.routingReason)"
+        )
     }
 
     static func match(_ query: String, in items: [ChatNamedItem], preferOpen: Bool) -> ChatNamedItem? {
@@ -349,24 +364,44 @@ enum ChatIntent {
         (.task, ["заверши задачу", "завершити задачу", "виконай задачу", "готово:", "виконано:", "complete task"]),
     ]
 
-    private static func stubLine(_ action: ChatAction, catalog: ChatCatalog) -> String {
+    /// User-visible line for a mapped action. Never re-parses `action.name` as a command phrase.
+    static func replyLine(_ action: ChatAction, catalog: ChatCatalog) -> String {
         switch action.verb {
         case .create:
+            let name = action.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if name.isEmpty {
+                return "Як назвати \(action.entity.ukCreate)?"
+            }
             return "Створив \(action.entity.ukCreate) «\(action.name)». Збережу на хості при sync."
         case .update:
             let query = action.fields["query"] ?? action.name
+            let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmedQuery.isEmpty {
+                return "Яку \(action.entity.ukCreate) оновити?"
+            }
             if let match = match(query, in: catalog.of(action.entity), preferOpen: false) {
                 return "Оновив \(action.entity.ukCreate) «\(match.name)» → «\(action.name)»."
             }
-            return "Не знайшов \(action.entity.ukCreate) «\(query)»."
+            return "Не знайшов \(action.entity.ukCreate) «\(query)». Напишіть точнішу назву."
         case .delete:
+            let name = action.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if name.isEmpty {
+                return "Яку \(action.entity.ukCreate) видалити?"
+            }
             if let match = match(action.name, in: catalog.of(action.entity), preferOpen: false) {
                 return "Видалив \(action.entity.ukCreate) «\(match.name)»."
             }
-            return "Не знайшов \(action.entity.ukCreate) «\(action.name)»."
+            return "Не знайшов \(action.entity.ukCreate) «\(action.name)». Напишіть точнішу назву."
         case .list:
             return listReply(action.entity, catalog.of(action.entity))
         case .complete:
+            let name = action.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if name.isEmpty {
+                if action.entity == .habit {
+                    return "Яку звичку відмітити?"
+                }
+                return "Яку \(action.entity.ukCreate) завершити?"
+            }
             let preferOpen = action.entity == .task
             if let match = match(action.name, in: catalog.of(action.entity), preferOpen: preferOpen) {
                 if action.entity == .habit {
@@ -374,7 +409,27 @@ enum ChatIntent {
                 }
                 return "Позначив «\(match.titleOrName)» виконаною."
             }
-            return "Не знайшов \(action.entity.ukCreate) «\(action.name)»."
+            return "Не знайшов \(action.entity.ukCreate) «\(action.name)». Напишіть точнішу назву."
+        }
+    }
+
+    /// Whether `ChatEngine` should persist this action. List is reply-only; mutations need a target.
+    static func shouldApply(_ action: ChatAction, catalog: ChatCatalog) -> Bool {
+        switch action.verb {
+        case .list:
+            return false
+        case .create:
+            return !action.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .update:
+            let query = action.fields["query"] ?? action.name
+            let name = action.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            return !name.isEmpty
+                && match(query, in: catalog.of(action.entity), preferOpen: false) != nil
+        case .delete:
+            return match(action.name, in: catalog.of(action.entity), preferOpen: false) != nil
+        case .complete:
+            let preferOpen = action.entity == .task
+            return match(action.name, in: catalog.of(action.entity), preferOpen: preferOpen) != nil
         }
     }
 

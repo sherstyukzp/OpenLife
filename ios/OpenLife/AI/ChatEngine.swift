@@ -127,18 +127,35 @@ struct ChatEngine {
         predicted: NluResult?,
         phraseStub: ChatTurnResult
     ) {
+        let applyCount = result.actions.count
+        let outcome: String
+        if result.usedStub {
+            outcome = "stub"
+        } else if result.routingReason.contains("unimplemented") {
+            outcome = "unimplemented"
+        } else if result.routingReason.contains("nlu_noop") {
+            outcome = "unrecognized"
+        } else if applyCount > 0 || result.routingReason.hasSuffix("execute") {
+            outcome = "execute"
+        } else {
+            outcome = "clarify"
+        }
         if result.reply.contains(ChatOnDeviceRouting.noModelPhrase) {
             OpenLifeDiagnostics.record(
                 .chat,
-                "BRANCH no_model_phrase path=\(path) intent=\(predicted?.intent ?? "nil") "
-                    + "stubHadActions=\(!phraseStub.actions.isEmpty)"
+                "BRANCH no_model_phrase path=\(path) why=\(result.routingReason) "
+                    + "intent=\(predicted?.intent ?? "nil") "
+                    + "stubHadActions=\(!phraseStub.actions.isEmpty) "
+                    + "applyCount=\(applyCount)"
             )
         } else {
             OpenLifeDiagnostics.record(
                 .chat,
-                "BRANCH path=\(path) usedStub=\(result.usedStub) "
+                "BRANCH path=\(path) usedStub=\(result.usedStub) outcome=\(outcome) "
+                    + "why=\(result.routingReason) "
                     + "intent=\(predicted?.intent ?? "nil") "
-                    + "confidence=\(predicted.map { String(format: "%.2f", $0.confidence) } ?? "nil")"
+                    + "confidence=\(predicted.map { String(format: "%.2f", $0.confidence) } ?? "nil") "
+                    + "applyCount=\(applyCount)"
             )
         }
     }

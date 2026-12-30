@@ -119,4 +119,91 @@ final class NluToChatTests: XCTestCase {
         XCTAssertEqual(turn.nlu, predicted)
         XCTAssertEqual(turn.actions.first?.name, "пробіжка")
     }
+
+    func testGoalListTurnNeverContainsNoModelPhrase() {
+        let turn = NluToChat.turn(
+            userText: "Які в мене цілі",
+            nlu: nlu("goal_list"),
+            catalog: .empty
+        )
+        XCTAssertFalse(turn.reply.contains(ChatOnDeviceRouting.noModelPhrase))
+        XCTAssertFalse(turn.reply.contains("Напишіть «ціль: chat-goal-1»"))
+        XCTAssertEqual(turn.reply, "Цілей немає.")
+        XCTAssertFalse(turn.usedStub)
+        XCTAssertTrue(turn.routingReason.contains("execute"))
+    }
+
+    func testGoalCreateMapperProducesGoalNotTask() {
+        let mapped = actions("goal_create", ["NAME": "купити авто"])
+        XCTAssertEqual(mapped.count, 1)
+        XCTAssertEqual(mapped.first?.entity, .goal)
+        XCTAssertEqual(mapped.first?.verb, .create)
+        XCTAssertNotEqual(mapped.first?.entity, .task)
+
+        let turn = NluToChat.turn(
+            userText: "Створи ціль купити авто",
+            nlu: nlu("goal_create", ["NAME": "купити авто"]),
+            catalog: .empty
+        )
+        XCTAssertEqual(turn.actions.first?.entity, .goal)
+        XCTAssertEqual(turn.actions.first?.name, "купити авто")
+        XCTAssertTrue(turn.reply.contains("ціль"))
+        XCTAssertFalse(turn.reply.contains("задачу"))
+        XCTAssertFalse(turn.reply.contains(ChatOnDeviceRouting.noModelPhrase))
+    }
+
+    func testHabitCompleteMissingAsksClarifyingNotNoModel() {
+        let turn = NluToChat.turn(
+            userText: "Купити хліб",
+            nlu: nlu("habit_complete", ["QUERY": "Купити хліб"]),
+            catalog: .empty
+        )
+        XCTAssertTrue(turn.actions.isEmpty)
+        XCTAssertFalse(turn.usedStub)
+        XCTAssertFalse(turn.reply.contains(ChatOnDeviceRouting.noModelPhrase))
+        XCTAssertTrue(turn.reply.contains("Не знайшов звичку"))
+        XCTAssertTrue(turn.routingReason.contains("clarify"))
+    }
+
+    func testHabitCompleteExistingExecutes() {
+        let catalog = ChatCatalog(items: [
+            ChatNamedItem(entity: .habit, clientId: "h1", name: "Купити хліб", extra: [:]),
+        ])
+        let turn = NluToChat.turn(
+            userText: "Купити хліб",
+            nlu: nlu("habit_complete", ["QUERY": "Купити хліб"]),
+            catalog: catalog
+        )
+        XCTAssertEqual(turn.actions.first?.entity, .habit)
+        XCTAssertEqual(turn.actions.first?.verb, .complete)
+        XCTAssertTrue(turn.reply.contains("Відмітив звичку"))
+        XCTAssertFalse(turn.reply.contains(ChatOnDeviceRouting.noModelPhrase))
+        XCTAssertTrue(turn.routingReason.contains("execute"))
+    }
+
+    func testOtherShoppingPhraseCreatesTask() {
+        let turn = NluToChat.turn(
+            userText: "Купити банани",
+            nlu: nlu("other"),
+            catalog: .empty
+        )
+        XCTAssertEqual(turn.actions.first?.entity, .task)
+        XCTAssertEqual(turn.actions.first?.verb, .create)
+        XCTAssertEqual(turn.actions.first?.name, "Купити банани")
+        XCTAssertTrue(turn.reply.contains("задачу"))
+        XCTAssertFalse(turn.reply.contains("Не розпізнав"))
+        XCTAssertFalse(turn.reply.contains(ChatOnDeviceRouting.noModelPhrase))
+    }
+
+    func testUnmappedIntentHonestMessageListsSlots() {
+        let turn = NluToChat.turn(
+            userText: "додай тег робота",
+            nlu: nlu("tag_create", ["NAME": "робота"]),
+            catalog: .empty
+        )
+        XCTAssertTrue(turn.actions.isEmpty)
+        XCTAssertTrue(turn.reply.contains("Зрозумів як tag_create"))
+        XCTAssertTrue(turn.reply.contains("NAME=робота"))
+        XCTAssertFalse(turn.reply.contains(ChatOnDeviceRouting.noModelPhrase))
+    }
 }

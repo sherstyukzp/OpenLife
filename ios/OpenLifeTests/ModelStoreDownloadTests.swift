@@ -49,7 +49,7 @@ final class ModelStoreDownloadTests: XCTestCase {
 
         await store.download(release: release, baseURL: "http://lan.test", token: "t")
 
-        XCTAssertEqual(box.mid, 0.5, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(box.mid), 0.5, accuracy: 0.001)
         XCTAssertNil(store.downloadProgress(for: release))
         XCTAssertEqual(store.installed(for: release)?.version, "1.0.0")
     }
