@@ -84,7 +84,11 @@ object NluToChat {
         }
         ChatEntityKind.Goal -> when (a.verb) {
             ChatVerb.Create -> "create_goal"
+<<<<<<< HEAD
             ChatVerb.Complete -> "complete_goal"
+=======
+            ChatVerb.Complete -> "goal_complete"
+>>>>>>> origin/develop
             ChatVerb.Delete -> "delete_goal"
             ChatVerb.List -> "list_goals"
             ChatVerb.Update -> "update_goal"
