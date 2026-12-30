@@ -26,10 +26,15 @@ final class LLMSettingsStore {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        let storedKind = OwnProviderKind(rawValue: defaults.string(forKey: Self.kindKey) ?? "") ?? .openrouter
+        let storedBaseURL = defaults.string(forKey: Self.urlKey) ?? OwnProviderKind.openrouter.defaultBaseURL
+        let storedModel = defaults.string(forKey: Self.modelKey) ?? ""
+
         mode = InferenceMode(rawValue: defaults.string(forKey: Self.modeKey) ?? "") ?? .onDevice
-        ownKind = OwnProviderKind(rawValue: defaults.string(forKey: Self.kindKey) ?? "") ?? .openrouter
-        ownBaseURL = defaults.string(forKey: Self.urlKey) ?? OwnProviderKind.openrouter.defaultBaseURL
-        ownModel = defaults.string(forKey: Self.modelKey) ?? ""
+        ownKind = storedKind
+        ownBaseURL = storedBaseURL
+        ownModel = storedModel
+
         if let data = defaults.data(forKey: Self.profilesKey),
            let decoded = try? JSONDecoder().decode([LLMProviderProfile].self, from: data),
            !decoded.isEmpty
@@ -40,13 +45,13 @@ final class LLMSettingsStore {
             profiles = [
                 LLMProviderProfile(
                     id: legacyId,
-                    displayName: ownKind.title,
-                    kind: ownKind,
-                    baseURL: ownBaseURL,
-                    model: ownModel
+                    displayName: storedKind.title,
+                    kind: storedKind,
+                    baseURL: storedBaseURL,
+                    model: storedModel
                 )
             ]
-            if let legacyKey = KeychainStore.load(account: ownKind.keychainAccount), !legacyKey.isEmpty {
+            if let legacyKey = KeychainStore.load(account: storedKind.keychainAccount), !legacyKey.isEmpty {
                 KeychainStore.save(account: "llm.provider.\(legacyId).apiKey", value: legacyKey)
             }
         }

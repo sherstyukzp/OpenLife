@@ -45,7 +45,7 @@ struct LLMProvidersView: View {
                                 Spacer()
                                 if llm.activeProfileId == profile.id {
                                     Image(systemName: "checkmark.circle.fill")
-                                        .foregroundStyle(.accent)
+                                        .foregroundStyle(.tint)
                                 }
                             }
                         }
