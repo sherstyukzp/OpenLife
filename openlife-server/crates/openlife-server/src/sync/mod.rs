@@ -4,7 +4,7 @@ use crate::extractors::AuthUser;
 use crate::http::AppError;
 use crate::models::SyncEventRow;
 use crate::routers::crud::{self, Origin};
-use crate::routers::{channel_messages, goals, habits, notes, projects, tasks};
+use crate::routers::{channel_messages, goals, habits, notes, projects, tasks, workspace};
 use crate::state::AppState;
 use axum::extract::{Query, State};
 use axum::routing::{get, post};
@@ -57,9 +57,11 @@ async fn push(
     let mut order: Vec<usize> = (0..body.records.len()).collect();
     // Links are checked, so a project comes before its goals and a goal before its tasks.
     order.sort_by_key(|&i| match body.records[i].entity_type.as_str() {
-        "project" => 0,
-        "goal" => 1,
-        _ => 2,
+        "folder" => 0,
+        "channel" => 1,
+        "project" => 2,
+        "goal" => 3,
+        _ => 4,
     });
     for i in order {
         let rec = &body.records[i];
@@ -206,6 +208,10 @@ async fn apply_record(
                 "channel_message" => {
                     channel_messages::upsert_from_sync(state, &user, &rec, device).await?
                 }
+                "folder" => workspace::upsert_folder_from_sync(state, &user, &rec, device).await?,
+                "channel" => {
+                    workspace::upsert_channel_from_sync(state, &user, &rec, device).await?
+                }
                 "budget_book" | "account" | "category" | "transaction" | "budget" => {
                     crate::finance::upsert_from_sync(state, &user, &rec, device).await?
                 }
@@ -325,7 +331,13 @@ pub(crate) fn decode<T: DeserializeOwned>(payload: Value) -> Result<T, AppError>
 /// The iOS client rebuilds payloads from strings: `true` comes back as `1` and the name «2027» as a number.
 /// Restore the types, so an edit is not refused because of that.
 fn normalize(mut payload: Value) -> Value {
-    const FLAGS: &[&str] = &["is_favorite", "is_inbox", "is_pinned", "goal_enabled"];
+    const FLAGS: &[&str] = &[
+        "is_favorite",
+        "is_inbox",
+        "is_pinned",
+        "goal_enabled",
+        "is_expanded",
+    ];
     const TEXTS: &[&str] = &[
         "name",
         "title",
@@ -375,6 +387,8 @@ fn table(entity_type: &str) -> Option<&'static str> {
         "habit" => "habits",
         "note" => "notes",
         "channel_message" => "channel_messages",
+        "folder" => "workspace_folders",
+        "channel" => "workspace_channels",
         "budget_book" => "budget_books",
         "account" => "accounts",
         "category" => "categories",

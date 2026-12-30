@@ -16,6 +16,8 @@ const TABLES: &[&str] = &[
     "tasks",
     "notes",
     "channel_messages",
+    "workspace_folders",
+    "workspace_channels",
     "budget_books",
     "accounts",
     "categories",

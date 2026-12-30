@@ -515,3 +515,58 @@ async fn tasks_filter_by_link_and_drive_goal_progress() {
         0.0
     );
 }
+
+#[tokio::test]
+async fn folders_and_channels_sync_between_phones() {
+    let server = Server::start().await;
+    let mut a = Phone::new(&server, "phone-a", true);
+    let mut b = Phone::new(&server, "phone-b", true);
+
+    a.edit(
+        "folder",
+        "f1",
+        json!({"name": "Проєкти", "sort_order": 0, "is_expanded": true}),
+        false,
+    );
+    a.edit(
+        "channel",
+        "c1",
+        json!({
+            "name": "chat",
+            "summary": "Робочий чат",
+            "tint": "green",
+            "symbol": "chat",
+            "folder_client_id": "f1",
+            "sort_order": 0
+        }),
+        false,
+    );
+    assert_eq!(statuses(&a.sync().await), ["accepted", "accepted"]);
+    b.sync().await;
+    assert_eq!(b.field("f1", "name"), "Проєкти");
+    assert_eq!(b.field("c1", "name"), "chat");
+    assert_eq!(b.field("c1", "folder_client_id"), "f1");
+
+    a.edit(
+        "channel",
+        "c1",
+        json!({
+            "name": "openlife",
+            "summary": "LAN",
+            "tint": "blue",
+            "symbol": "bolt",
+            "folder_client_id": "f1",
+            "sort_order": 1
+        }),
+        false,
+    );
+    a.sync().await;
+    b.sync().await;
+    assert_eq!(b.field("c1", "name"), "openlife");
+    assert_eq!(b.field("c1", "tint"), "blue");
+
+    a.edit("channel", "c1", json!({"name": "openlife"}), true);
+    a.sync().await;
+    b.sync().await;
+    assert!(!b.entities.contains_key("c1"));
+}

@@ -13,6 +13,8 @@ struct ChannelWorkspaceView: View {
     @State private var messages: [LocalMessage] = []
     @State private var sending = false
     @State private var engine = ChatEngine(nlu: NluEngine.shared)
+    @State private var isDraftDictated = false
+    @Bindable private var speech = SpeechStore.shared
 
     var body: some View {
         NavigationStack {
@@ -117,36 +119,15 @@ struct ChannelWorkspaceView: View {
     }
 
     private var composer: some View {
-        HStack(spacing: 10) {
-            TextField("Повідомлення", text: $draft, axis: .vertical)
-                .textFieldStyle(.plain)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(Color(.secondarySystemGroupedBackground))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .strokeBorder(Color(.separator).opacity(0.35), lineWidth: 1)
-                )
-                .accessibilityIdentifier("channelDraft")
-                .accessibilityLabel("Повідомлення")
-            Button(action: { Task { await send() } }) {
-                Image(systemName: "arrow.up.circle.fill")
-                    .font(.system(size: 32))
-                    .foregroundStyle(canSend ? Color.accentColor : .secondary)
-            }
-            .disabled(!canSend)
-            .accessibilityIdentifier("sendChannelMessage")
+        ChannelComposer(
+            draft: $draft,
+            sending: sending,
+            onSend: { Task { await send() } },
+            onDictated: { isDraftDictated = true }
+        )
+        .onChange(of: draft) { _, text in
+            if text.isEmpty { isDraftDictated = false }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(Color(.systemGroupedBackground))
-    }
-
-    private var canSend: Bool {
-        !sending && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var drawerButton: some View {
@@ -167,8 +148,10 @@ struct ChannelWorkspaceView: View {
     private func send() async {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !sending else { return }
+        let dictated = isDraftDictated
         sending = true
         draft = ""
+        isDraftDictated = false
         do {
             _ = try store.appendMessage(channelClientId: channel.clientId, role: .user, content: text)
             reload()
@@ -195,6 +178,9 @@ struct ChannelWorkspaceView: View {
                 assistantText: result.reply,
                 mode: snapshot.mode
             )
+            if dictated {
+                speech.speakReply(ChatMessageDisplay.visibleText(result.reply, showWireFormat: false))
+            }
             await sync.syncNow(store: store, session: session)
         } catch {
             session.lastError = error.localizedDescription

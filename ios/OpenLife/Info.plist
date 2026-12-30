@@ -30,5 +30,9 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>OpenLife знаходить домашній сервер у локальній мережі, щоб синхронізувати задачі.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>OpenLife використовує мікрофон, щоб диктувати повідомлення в чаті.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>OpenLife розпізнає мовлення на пристрої, щоб перетворити диктування на текст.</string>
 </dict>
 </plist>

@@ -57,6 +57,8 @@ struct LocalFolder: Identifiable, Equatable, Sendable {
     var name: String
     var sortOrder: Int64
     var isExpanded: Bool
+    var version: Int64 = 1
+    var baseVersion: Int64 = 0
 }
 
 struct LocalChannel: Identifiable, Equatable, Sendable {
@@ -69,6 +71,8 @@ struct LocalChannel: Identifiable, Equatable, Sendable {
     var folderClientId: String?
     var isInbox: Bool
     var sortOrder: Int64
+    var version: Int64 = 1
+    var baseVersion: Int64 = 0
 }
 
 struct LocalMessage: Identifiable, Equatable, Sendable {

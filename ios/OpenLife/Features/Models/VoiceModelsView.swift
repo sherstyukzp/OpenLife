@@ -38,10 +38,6 @@ struct VoiceModelsView: View {
             if let message = models.lastMessage {
                 Text(message).font(.footnote).foregroundStyle(.secondary)
             }
-
-            Section {
-                Text("Свайп вліво — видалити локальну копію. Завантаження з домашнього сервера після входу.")
-            }
         }
         .navigationTitle("Голосові моделі")
         .onAppear { models.reloadInstalled() }

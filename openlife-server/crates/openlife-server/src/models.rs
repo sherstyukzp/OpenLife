@@ -279,6 +279,42 @@ pub struct BudgetRow {
 }
 
 #[derive(Debug, Clone, FromRow)]
+pub struct WorkspaceFolderRow {
+    pub id: String,
+    pub client_id: String,
+    pub user_id: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub is_archived: bool,
+    pub archived_at: Option<String>,
+    pub version: i64,
+    pub updated_by_device_id: Option<String>,
+    pub name: String,
+    pub sort_order: i64,
+    pub is_expanded: bool,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct WorkspaceChannelRow {
+    pub id: String,
+    pub client_id: String,
+    pub user_id: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub is_archived: bool,
+    pub archived_at: Option<String>,
+    pub version: i64,
+    pub updated_by_device_id: Option<String>,
+    pub name: String,
+    pub summary: Option<String>,
+    pub tint: String,
+    pub symbol: String,
+    pub folder_client_id: Option<String>,
+    pub is_inbox: bool,
+    pub sort_order: i64,
+}
+
+#[derive(Debug, Clone, FromRow)]
 pub struct ChannelMessageRow {
     pub id: String,
     pub client_id: String,
