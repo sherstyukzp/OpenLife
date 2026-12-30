@@ -5,6 +5,8 @@ struct OpenLifeApp: App {
     @State private var session = SessionStore()
     @State private var llm = LLMSettingsStore()
     @State private var sync = SyncEngine()
+    @State private var developerMode = DeveloperModeStore()
+    @State private var mcp = MCPSettingsStore()
     @State private var store: LocalStore = {
         do {
             if ProcessInfo.processInfo.arguments.contains("--ui-testing-offline") {
@@ -20,7 +22,14 @@ struct OpenLifeApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView(session: session, store: store, llm: llm, sync: sync)
+            RootView(
+                session: session,
+                store: store,
+                llm: llm,
+                sync: sync,
+                developerMode: developerMode,
+                mcp: mcp
+            )
                 .onAppear(perform: applyLaunchArguments)
         }
     }

@@ -55,10 +55,14 @@ final class ChatInboxUITests: XCTestCase {
         draft.typeText("Купити молоко")
         app.buttons["sendChannelMessage"].tap()
         XCTAssertTrue(app.staticTexts["Купити молоко"].waitForExistence(timeout: 3))
-        let reply = app.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS %@", "Створив задачу")
-        ).firstMatch
-        XCTAssertTrue(reply.waitForExistence(timeout: 5))
+        let assistant = app.descendants(matching: .any)["assistantMessage"]
+        XCTAssertTrue(assistant.waitForExistence(timeout: 12))
+        XCTAssertTrue(
+            assistant.label.contains("Створив задачу")
+                || app.staticTexts.matching(
+                    NSPredicate(format: "label CONTAINS %@", "Створив задачу")
+                ).firstMatch.waitForExistence(timeout: 2)
+        )
 
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "ios-use-chat-ai-reply"

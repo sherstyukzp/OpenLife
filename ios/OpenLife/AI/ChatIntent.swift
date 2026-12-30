@@ -401,10 +401,21 @@ enum ChatIntent {
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             return nil
         }
-        let reply = (obj["reply"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-            ?? raw
+        let rawActions = obj["actions"] as? [[String: Any]]
+        let reply: String
+        if let text = (obj["reply"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !text.isEmpty
+        {
+            reply = text
+        } else if let text = (obj["message"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !text.isEmpty
+        {
+            reply = text
+        } else {
+            reply = ChatMessageDisplay.shortAssistantFallback(hasActions: rawActions != nil)
+        }
         var actions: [ChatAction] = []
-        if let rawActions = obj["actions"] as? [[String: Any]] {
+        if let rawActions {
             for item in rawActions {
                 if let action = decodeAction(item) {
                     actions.append(action)

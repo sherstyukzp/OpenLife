@@ -7,6 +7,7 @@ struct ChannelWorkspaceView: View {
     @Bindable var llm: LLMSettingsStore
     @Bindable var session: SessionStore
     @Bindable var sync: SyncEngine
+    @Bindable var developerMode: DeveloperModeStore
 
     @State private var draft = ""
     @State private var messages: [LocalMessage] = []
@@ -50,7 +51,7 @@ struct ChannelWorkspaceView: View {
                 }
                 composer
             }
-            .background(Color.black)
+            .background(Color(.systemBackground))
             .navigationTitle(channel.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -66,8 +67,25 @@ struct ChannelWorkspaceView: View {
                 reload()
             }
         }
-        .preferredColorScheme(.dark)
         .id(channel.clientId)
+        .alert(
+            "Чи була відповідь правильною?",
+            isPresented: developerFeedbackBinding,
+            presenting: developerMode.pendingReview
+        ) { _ in
+            Button("Так") { developerMode.submitReview(correct: true) }
+            Button("Ні") { developerMode.submitReview(correct: false) }
+            Button("Пропустити", role: .cancel) { developerMode.dismissReview() }
+        } message: { prompt in
+            Text(prompt.assistantText)
+        }
+    }
+
+    private var developerFeedbackBinding: Binding<Bool> {
+        Binding(
+            get: { developerMode.pendingReview != nil },
+            set: { if !$0 { developerMode.dismissReview() } }
+        )
     }
 
     private var emptyDescription: String {
@@ -77,16 +95,21 @@ struct ChannelWorkspaceView: View {
         return "Це канал. Повідомлення лишаються в ньому. CRUD — з розмови."
     }
 
+    private func bubbleBackground(isUser: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .fill(isUser ? Color.accentColor : Color(.systemBackground))
+            .shadow(color: Color.black.opacity(isUser ? 0.08 : 0.12), radius: 2, y: 1)
+    }
+
     private func messageBubble(_ message: LocalMessage) -> some View {
         let isUser = message.role == .user
         return HStack {
             if isUser { Spacer(minLength: 48) }
-            Text(message.content)
-                .padding(12)
-                .background(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(isUser ? Color.white.opacity(0.12) : Color.white.opacity(0.06))
-                )
+            Text(ChatMessageDisplay.visibleText(message.content, showWireFormat: developerMode.isEnabled))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(bubbleBackground(isUser: isUser))
+                .foregroundStyle(isUser ? Color.white : Color.primary)
                 .accessibilityIdentifier(isUser ? "userMessage" : "assistantMessage")
             if !isUser { Spacer(minLength: 48) }
         }
@@ -101,20 +124,25 @@ struct ChannelWorkspaceView: View {
                 .padding(.vertical, 10)
                 .background(
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(Color.white.opacity(0.08))
+                        .fill(Color(.secondarySystemGroupedBackground))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .strokeBorder(Color(.separator).opacity(0.35), lineWidth: 1)
                 )
                 .accessibilityIdentifier("channelDraft")
                 .accessibilityLabel("Повідомлення")
             Button(action: { Task { await send() } }) {
                 Image(systemName: "arrow.up.circle.fill")
                     .font(.system(size: 32))
-                    .foregroundStyle(canSend ? Color.white : .gray)
+                    .foregroundStyle(canSend ? Color.accentColor : .secondary)
             }
             .disabled(!canSend)
             .accessibilityIdentifier("sendChannelMessage")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
+        .background(Color(.systemGroupedBackground))
     }
 
     private var canSend: Bool {
@@ -161,6 +189,12 @@ struct ChannelWorkspaceView: View {
                 content: result.reply
             )
             reload()
+            let snapshot = llm.snapshot()
+            developerMode.offerReview(
+                userText: text,
+                assistantText: result.reply,
+                mode: snapshot.mode
+            )
             await sync.syncNow(store: store, session: session)
         } catch {
             session.lastError = error.localizedDescription
