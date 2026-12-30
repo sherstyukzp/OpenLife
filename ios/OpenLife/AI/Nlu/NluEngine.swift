@@ -20,6 +20,8 @@ final class NluEngine {
 
     private let modelsRoot: URL
     private var loadedVersion: String?
+    private(set) var isModelLoaded = false
+    private(set) var lastLoadError: String?
 
 #if OPENLIFE_NLU_ORT
     private var env: ORTEnv?
@@ -34,6 +36,8 @@ final class NluEngine {
 
     func invalidate() {
         loadedVersion = nil
+        isModelLoaded = false
+        lastLoadError = nil
 #if OPENLIFE_NLU_ORT
         session = nil
         tokenizer = nil
@@ -42,9 +46,25 @@ final class NluEngine {
 #endif
     }
 
-    func predict(_ text: String) -> NluResult? {
+    /// User-facing hint for Settings → Моделі.
+    var runtimeStatus: String {
+#if OPENLIFE_NLU_ORT
+        guard CommandPackLocator.findLatest(root: modelsRoot) != nil else {
+            return "Завантажте command-пак з сервера"
+        }
+        if isModelLoaded, let loadedVersion {
+            return "Готово (\(loadedVersion))"
+        }
+        if let lastLoadError { return lastLoadError }
+        return "Не вдалося відкрити ONNX"
+#else
+        return "Збірка без ONNX (потрібен OPENLIFE_NLU_ORT)"
+#endif
+    }
+
+    func predict(_ text: String) async -> NluResult? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, loadIfNeeded() else { return nil }
+        guard !trimmed.isEmpty, await loadIfNeeded() else { return nil }
 #if OPENLIFE_NLU_ORT
         return predictOrt(trimmed)
 #else
@@ -56,15 +76,19 @@ final class NluEngine {
     private func predictOrt(_ text: String) -> NluResult? {
         guard let session, let tokenizer, let labels else { return nil }
         do {
-            let encoded = try tokenizer.encode(input: text)
+            let encoded = NluTokenizerEncoding.encode(text: text, tokenizer: tokenizer)
             let seq = encoded.ids.count
-            let inputIds = encoded.ids.map { Int64($0) }
-            let mask = encoded.attentionMask.map { Int64($0) }
-            let idsData = Data(bytes: inputIds, count: inputIds.count * MemoryLayout<Int64>.size)
-            let maskData = Data(bytes: mask, count: mask.count * MemoryLayout<Int64>.size)
             let shape: [NSNumber] = [1, NSNumber(value: seq)]
-            let idsTensor = try ORTValue(tensorData: idsData as NSData, elementType: .int64, shape: shape)
-            let maskTensor = try ORTValue(tensorData: maskData as NSData, elementType: .int64, shape: shape)
+            let idsData = NSMutableData(
+                bytes: encoded.ids,
+                length: encoded.ids.count * MemoryLayout<Int64>.size
+            )
+            let maskData = NSMutableData(
+                bytes: encoded.mask,
+                length: encoded.mask.count * MemoryLayout<Int64>.size
+            )
+            let idsTensor = try ORTValue(tensorData: idsData, elementType: .int64, shape: shape)
+            let maskTensor = try ORTValue(tensorData: maskData, elementType: .int64, shape: shape)
             let outputs = try session.run(
                 withInputs: ["input_ids": idsTensor, "attention_mask": maskTensor],
                 outputNames: Set(["intent_logits", "slot_logits"]),
@@ -79,7 +103,7 @@ final class NluEngine {
                 : "intent_\(intentIdx)"
             let nTags = labels.tags.count
             let slotRows = try tensorSlotMatrix(slotTensor, tagCount: nTags)
-            let offsets: [(Int, Int)] = encoded.offsets.map { ($0.0, $0.1) }
+            let offsets = encoded.offsets
             var tagStrings: [String] = []
             for row in slotRows {
                 var best = 0
@@ -123,25 +147,45 @@ final class NluEngine {
 #endif
 
     @discardableResult
-    private func loadIfNeeded() -> Bool {
-        guard let pack = CommandPackLocator.findLatest(root: modelsRoot) else { return false }
-        if pack.version == loadedVersion { return true }
+    private func loadIfNeeded() async -> Bool {
+        guard let pack = CommandPackLocator.findLatest(root: modelsRoot) else {
+            loadedVersion = nil
+            isModelLoaded = false
+            lastLoadError = "Немає встановленого command-паку"
+            return false
+        }
+        if pack.version == loadedVersion, isModelLoaded {
+#if OPENLIFE_NLU_ORT
+            return session != nil && tokenizer != nil
+#else
+            return false
+#endif
+        }
         invalidate()
-        loadedVersion = pack.version
 #if OPENLIFE_NLU_ORT
         do {
             env = try ORTEnv(loggingLevel: .warning)
-            guard let env else { return false }
+            guard let env else {
+                lastLoadError = "ORTEnv недоступний"
+                return false
+            }
             let modelPath = pack.directory.appendingPathComponent(CommandPackLocator.modelFile).path
             session = try ORTSession(env: env, modelPath: modelPath, sessionOptions: nil)
-            tokenizer = try Tokenizer.from(modelFolder: pack.directory)
+            tokenizer = try await AutoTokenizer.from(modelFolder: pack.directory)
             labels = pack.labels
+            loadedVersion = pack.version
+            isModelLoaded = true
+            lastLoadError = nil
             return true
         } catch {
+            lastLoadError = error.localizedDescription
+            isModelLoaded = false
+            loadedVersion = nil
             return false
         }
 #else
-        return true
+        lastLoadError = "Збірка без ONNX (додайте SPM і OPENLIFE_NLU_ORT)"
+        return false
 #endif
     }
 }

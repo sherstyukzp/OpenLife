@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#endif
 
 struct NluResult: Equatable, Sendable {
     var intent: String
@@ -10,7 +13,7 @@ enum NluDecoder {
     static func softmaxArgmax(_ logits: [Float]) -> (Int, Float) {
         guard !logits.isEmpty else { return (0, 0) }
         let max = logits.max() ?? 0
-        let exps = logits.map { exp($0 - max) }
+        let exps = logits.map { expf($0 - max) }
         let sum = exps.reduce(0, +)
         var best = 0
         var bestP: Float = 0
@@ -31,9 +34,12 @@ enum NluDecoder {
         var end = 0
 
         func flush(_ slot: String) {
-            let a = text.index(text.startIndex, offsetBy: start)
-            let b = text.index(text.startIndex, offsetBy: min(end, text.utf8.count))
-            let value = String(text[a..<b]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let safeEnd = min(end, (text as NSString).length)
+            guard start < safeEnd else { return }
+            let value = (text as NSString)
+                .substring(with: NSRange(location: start, length: safeEnd - start))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !value.isEmpty else { return }
             slots[slot] = value
         }
 

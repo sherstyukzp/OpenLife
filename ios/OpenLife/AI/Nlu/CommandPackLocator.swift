@@ -15,7 +15,24 @@ enum CommandPackLocator {
     struct NluLabels: Decodable, Sendable {
         var intents: [String]
         var tags: [String]
-        var terms: [String] = []
+        var terms: [String]
+
+        enum CodingKeys: String, CodingKey {
+            case intents, tags, terms
+        }
+
+        init(intents: [String], tags: [String], terms: [String] = []) {
+            self.intents = intents
+            self.tags = tags
+            self.terms = terms
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            intents = try container.decode([String].self, forKey: .intents)
+            tags = try container.decode([String].self, forKey: .tags)
+            terms = try container.decodeIfPresent([String].self, forKey: .terms) ?? []
+        }
     }
 
     private struct Lineage: Decodable {
@@ -31,10 +48,15 @@ enum CommandPackLocator {
         ) else {
             return nil
         }
-        let dirs = versions.filter { url in
-            (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: commandRoot.path, isDirectory: &isDir), isDir.boolValue else {
+            return nil
         }
-        guard let latest = dirs.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }).last else {
+        let versionDirs = versions.filter { url in
+            var dir: ObjCBool = false
+            return FileManager.default.fileExists(atPath: url.path, isDirectory: &dir) && dir.boolValue
+        }
+        guard let latest = versionDirs.max(by: { $0.lastPathComponent < $1.lastPathComponent }) else {
             return nil
         }
         return load(directory: latest)
