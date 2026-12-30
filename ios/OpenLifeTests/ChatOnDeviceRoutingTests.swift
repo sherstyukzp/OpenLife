@@ -26,11 +26,54 @@ final class ChatOnDeviceRoutingTests: XCTestCase {
             isModelLoaded: false
         )
         let result = ChatOnDeviceRouting.fallback(
-            userText: "створи ціль пробіжка",
+            userText: "привіт",
             catalog: .empty,
             context: context
         )
         XCTAssertTrue(result.reply.contains(ChatOnDeviceRouting.noModelPhrase))
+    }
+
+    func testNluOkGoalListNeverUsesNoModelPhrase() {
+        let nlu = NluResult(intent: "goal_list", confidence: 0.91, slots: [:])
+        let context = ChatOnDeviceRouting.Context(
+            runnablePackVersion: "light_2026.12.30.2309",
+            loadError: nil,
+            packAuditSummary: nil,
+            isModelLoaded: true
+        )
+        let result = ChatOnDeviceRouting.resolve(
+            userText: "Які в мене цілі",
+            catalog: .empty,
+            nlu: nlu,
+            context: context
+        )
+        XCTAssertFalse(result.reply.contains(ChatOnDeviceRouting.noModelPhrase))
+        XCTAssertEqual(result.reply, ChatEntityKind.goal.ukEmpty)
+        XCTAssertFalse(result.usedStub)
+        XCTAssertTrue(result.routingReason.contains("execute"))
+    }
+
+    func testNluOkGoalListShowsLocalGoals() {
+        let nlu = NluResult(intent: "goal_list", confidence: 0.9, slots: [:])
+        let catalog = ChatCatalog(items: [
+            ChatNamedItem(entity: .goal, clientId: "g1", name: "купити авто", extra: [:]),
+            ChatNamedItem(entity: .task, clientId: "t1", name: "інше", extra: [:]),
+        ])
+        let result = ChatOnDeviceRouting.resolve(
+            userText: "Які в мене цілі",
+            catalog: catalog,
+            nlu: nlu,
+            context: ChatOnDeviceRouting.Context(
+                runnablePackVersion: "light_2026.12.30.2309",
+                loadError: nil,
+                packAuditSummary: nil,
+                isModelLoaded: true
+            )
+        )
+        XCTAssertFalse(result.reply.contains(ChatOnDeviceRouting.noModelPhrase))
+        XCTAssertTrue(result.reply.contains("купити авто"))
+        XCTAssertFalse(result.reply.contains("інше"))
+        XCTAssertTrue(result.actions.isEmpty, "list is reply-only")
     }
 
     func testInvalidPackSummaryAvoidsNoModelPhrase() {

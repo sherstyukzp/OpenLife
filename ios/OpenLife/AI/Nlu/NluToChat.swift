@@ -2,19 +2,43 @@ import Foundation
 
 enum NluToChat {
     static func turn(userText: String, nlu: NluResult, catalog: ChatCatalog) -> ChatTurnResult {
-        let actions = mapActions(nlu)
-        let body: String
-        if actions.isEmpty {
-            if isNoop(nlu.intent) {
-                body = "Не розпізнав команду."
-            } else {
-                let pct = Int(nlu.confidence * 100)
-                body = "Розпізнав «\(nlu.intent)» (\(pct)%): \(nlu.slots)"
-            }
-        } else {
-            body = actions.map { stubLine($0, catalog: catalog) }.joined(separator: "\n")
+        let mapped = mapActions(nlu)
+        if !mapped.isEmpty {
+            return finish(
+                actions: mapped,
+                nlu: nlu,
+                catalog: catalog,
+                reason: "nlu_mapped intent=\(nlu.intent)"
+            )
         }
-        return ChatTurnResult(reply: body, actions: actions, usedStub: false, nlu: nlu)
+
+        let phrase = ChatIntent.parseAll(userText)
+        if !phrase.isEmpty {
+            return finish(
+                actions: phrase,
+                nlu: nlu,
+                catalog: catalog,
+                reason: "nlu_phrase_fallback intent=\(nlu.intent)"
+            )
+        }
+
+        if isNoop(nlu.intent) {
+            return ChatTurnResult(
+                reply: "Не розпізнав команду.",
+                actions: [],
+                usedStub: false,
+                nlu: nlu,
+                routingReason: "nlu_noop intent=\(nlu.intent)"
+            )
+        }
+
+        return ChatTurnResult(
+            reply: unimplementedReply(nlu),
+            actions: [],
+            usedStub: false,
+            nlu: nlu,
+            routingReason: "nlu_unimplemented intent=\(nlu.intent)"
+        )
     }
 
     /// Pack verbs `{entity}_{create|list|update|delete}` plus complete/log and income/expense aliases.
@@ -60,6 +84,39 @@ enum NluToChat {
         default:
             return []
         }
+    }
+
+    private static func finish(
+        actions: [ChatAction],
+        nlu: NluResult,
+        catalog: ChatCatalog,
+        reason: String
+    ) -> ChatTurnResult {
+        let executable = actions.filter { ChatIntent.shouldApply($0, catalog: catalog) }
+        let body = actions.map { ChatIntent.replyLine($0, catalog: catalog) }.joined(separator: "\n")
+        let listed = actions.contains { $0.verb == .list }
+        let outcome = listed || !executable.isEmpty ? "execute" : "clarify"
+        let kinds = actions.map { "\($0.entity.rawValue)_\($0.verb.rawValue)" }.joined(separator: ",")
+        return ChatTurnResult(
+            reply: body,
+            actions: executable,
+            usedStub: false,
+            nlu: nlu,
+            routingReason: "\(reason) \(kinds) \(outcome)"
+        )
+    }
+
+    private static func unimplementedReply(_ nlu: NluResult) -> String {
+        let slots: String
+        if nlu.slots.isEmpty {
+            slots = "без слотів"
+        } else {
+            slots = nlu.slots
+                .map { "\($0.key)=\($0.value)" }
+                .sorted()
+                .joined(separator: ", ")
+        }
+        return "Зрозумів як \(nlu.intent), але ще не вмію виконати. Слоти: \(slots)."
     }
 
     private static func normalizeIntent(_ intent: String) -> (String, String?) {
@@ -126,13 +183,5 @@ enum NluToChat {
             out[key.lowercased()] = value
         }
         return out
-    }
-
-    private static func stubLine(_ action: ChatAction, catalog: ChatCatalog) -> String {
-        ChatIntent.stub(userText: action.name.isEmpty ? " " : action.name, catalog: catalog)
-            .reply
-            .split(separator: "\n")
-            .first
-            .map(String.init) ?? ""
     }
 }
