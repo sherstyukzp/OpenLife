@@ -1,9 +1,10 @@
 import Foundation
 
 /// Runs one chat turn on the client. Never calls OpenLife for tokens.
-struct ChatEngine: Sendable {
+struct ChatEngine {
     var provider = ProviderChatClient()
     var api = APIClient()
+    var nlu: NluEngine?
 
     @MainActor
     func complete(
@@ -19,7 +20,11 @@ struct ChatEngine: Sendable {
         let result: ChatTurnResult
         switch llm.mode {
         case .onDevice:
-            result = stub
+            if let nlu, let predicted = await nlu.predict(userText) {
+                result = NluToChat.turn(userText: userText, nlu: predicted, catalog: catalog)
+            } else {
+                result = stub
+            }
         case .lanSidecar, .ownProvider:
             let key = await resolveKey(llm: llm, host: host, token: token)
             guard let key, !key.apiKey.isEmpty else {

@@ -37,6 +37,7 @@ class ModelStore(
     private val root: File,
     private val json: Json,
     private val client: OpenLifeClient,
+    private val onInstalled: (() -> Unit)? = null,
     private val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(4, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.MINUTES)
@@ -71,6 +72,7 @@ class ModelStore(
             }
             pending.forEach { install(it, base, token) }
             local.value = loadInstalled()
+            onInstalled?.invoke()
             last.value = "Оновлено моделей: ${pending.size}"
         } catch (e: Exception) {
             Log.w(TAG, "model pull failed", e)

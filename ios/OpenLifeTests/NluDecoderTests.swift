@@ -1,0 +1,19 @@
+import XCTest
+@testable import OpenLife
+
+final class NluDecoderTests: XCTestCase {
+    func testSoftmaxArgmax() {
+        let (idx, conf) = NluDecoder.softmaxArgmax([0.1, 2, 0.2])
+        XCTAssertEqual(idx, 1)
+        XCTAssertGreaterThan(conf, 0.9)
+    }
+
+    func testBioSlot() {
+        let slots = NluDecoder.slotsFromTags(
+            text: "goal: run",
+            offsets: [(0, 4), (5, 8)],
+            tags: ["O", "B-NAME"]
+        )
+        XCTAssertEqual(slots["NAME"], "run")
+    }
+}

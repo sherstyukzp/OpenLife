@@ -6,10 +6,13 @@ import life.openlife.data.session.LlmMode
 import life.openlife.data.session.LlmSettings
 import life.openlife.data.session.OwnProviderKind
 import life.openlife.data.session.parseOwnProviderKind
+import life.openlife.data.nlu.NluEngine
+import life.openlife.data.nlu.NluToChat
 
 class ChatEngine(
     private val provider: ChatProvider,
     private val client: OpenLifeClient,
+    private val nlu: NluEngine? = null,
 ) {
     suspend fun complete(
         userText: String,
@@ -22,7 +25,12 @@ class ChatEngine(
     ): ChatTurnResult {
         val stub = ChatIntent.stub(userText, catalog)
         val result = if (settings.mode == LlmMode.OnDevice) {
-            stub
+            val predicted = nlu?.predict(userText)
+            if (predicted != null) {
+                NluToChat.turn(userText, predicted, catalog)
+            } else {
+                stub
+            }
         } else {
             val key = resolveKey(settings, host, token)
             if (key == null) {

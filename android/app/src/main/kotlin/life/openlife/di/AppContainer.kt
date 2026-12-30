@@ -5,6 +5,7 @@ import androidx.room.Room
 import life.openlife.data.local.OpenLifeDatabase
 import life.openlife.data.remote.OpenLifeClient
 import life.openlife.data.chat.ChatEngine
+import life.openlife.data.nlu.NluEngine
 import life.openlife.data.chat.ChatProvider
 import life.openlife.data.repo.ChannelRepository
 import life.openlife.data.repo.HostProbe
@@ -67,15 +68,22 @@ class AppContainer(context: Context) {
         mutationDao = db.mutationDao(),
     )
 
-    val chatEngine: ChatEngine = ChatEngine(
-        provider = ChatProvider(http, json),
-        client = client,
+    val nluEngine: NluEngine = NluEngine(
+        modelsRoot = context.applicationContext.filesDir.resolve("models"),
+        json = json,
     )
 
     val modelStore: ModelStore = ModelStore(
         root = context.applicationContext.filesDir.resolve("models"),
         json = json,
         client = client,
+        onInstalled = { nluEngine.invalidate() },
+    )
+
+    val chatEngine: ChatEngine = ChatEngine(
+        provider = ChatProvider(http, json),
+        client = client,
+        nlu = nluEngine,
     )
 
     val syncEngine: SyncEngine = SyncEngine(

@@ -74,6 +74,7 @@ final class ModelStore {
                 try await install(release, baseURL: baseURL, token: token)
             }
             installed = Self.loadInstalled(root: root)
+            await NluEngine.shared.invalidate()
             lastMessage = "Оновлено моделей: \(pending.count)"
         } catch {
             lastMessage = error.localizedDescription
