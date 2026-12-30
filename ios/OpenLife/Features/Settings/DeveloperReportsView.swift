@@ -60,7 +60,7 @@ struct DeveloperReportsView: View {
     }
 
     private var diagnosticsSection: some View {
-        Section("Журнал NLU / моделей") {
+        Section {
             if OpenLifeDiagnostics.lines.isEmpty {
                 Text("Події з’являться після завантаження моделі або чату «На пристрої».")
                     .font(.footnote)
@@ -79,6 +79,8 @@ struct DeveloperReportsView: View {
             Button("Очистити журнал", systemImage: "trash", role: .destructive) {
                 OpenLifeDiagnostics.clear()
             }
+        } header: {
+            Text("Журнал NLU / моделей")
         } footer: {
             Text("У Xcode Console: фільтр підсистеми com.ukropsoft.OpenLife або категорії NLU / Models / Chat.")
         }

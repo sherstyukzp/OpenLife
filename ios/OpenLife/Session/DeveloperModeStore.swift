@@ -156,7 +156,7 @@ final class DeveloperModeStore {
         )
     }
 
-    static func jsonExport(_ bundle: DeveloperExportBundle) -> Data {
+    nonisolated static func jsonExport(_ bundle: DeveloperExportBundle) -> Data {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
