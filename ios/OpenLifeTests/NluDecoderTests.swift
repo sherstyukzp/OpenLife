@@ -3,7 +3,7 @@ import XCTest
 
 final class NluDecoderTests: XCTestCase {
     func testSoftmaxArgmax() {
-        let (idx, conf) = NluDecoder.softmaxArgmax([0.1, 2, 0.2])
+        let (idx, conf) = NluDecoder.softmaxArgmax([0.1, 2, 0.2].map(Float.init))
         XCTAssertEqual(idx, 1)
         XCTAssertGreaterThan(conf, 0.9)
     }
@@ -11,7 +11,7 @@ final class NluDecoderTests: XCTestCase {
     func testBioSlot() {
         let slots = NluDecoder.slotsFromTags(
             text: "goal: run",
-            offsets: [(0, 4), (5, 8)],
+            offsets: [(0, 4), (5, 9)],
             tags: ["O", "B-NAME"]
         )
         XCTAssertEqual(slots["NAME"], "run")

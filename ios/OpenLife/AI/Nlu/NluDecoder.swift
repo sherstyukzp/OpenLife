@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#endif
 
 struct NluResult: Equatable, Sendable {
     var intent: String
@@ -10,7 +13,7 @@ enum NluDecoder {
     static func softmaxArgmax(_ logits: [Float]) -> (Int, Float) {
         guard !logits.isEmpty else { return (0, 0) }
         let max = logits.max() ?? 0
-        let exps = logits.map { exp($0 - max) }
+        let exps = logits.map { expf($0 - max) }
         let sum = exps.reduce(0, +)
         var best = 0
         var bestP: Float = 0
