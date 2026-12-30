@@ -8,15 +8,17 @@ struct SettingsView: View {
     @Bindable private var models = ModelStore.shared
     @Environment(\.dismiss) private var dismiss
 
+    @State private var showingConnect = false
+
     var body: some View {
         NavigationStack {
             Form {
+                accountSection
                 hostSection
                 syncSection
                 modelsSection
                 llmSection
                 ownProviderSection
-                accountSection
             }
             .navigationTitle("Налаштування")
             .toolbar {
@@ -30,18 +32,50 @@ struct SettingsView: View {
                 await sync.probe(session: session)
                 await llm.refreshLanConfig(baseURL: sync.lastHost, token: session.accessToken)
             }
+            .sheet(isPresented: $showingConnect) {
+                ConnectView(
+                    session: session,
+                    onConnected: { showingConnect = false },
+                    showOfflineEntry: false,
+                    embeddedInSettings: true
+                )
+            }
+        }
+    }
+
+    private var accountSection: some View {
+        Section("Обліковий запис") {
+            if session.isPaired {
+                Text("Увійшли на домашній сервер.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Button("Вийти", role: .destructive) { session.signOut() }
+                    .accessibilityIdentifier("signOut")
+            } else {
+                Text("Локальний режим. Увійдіть або зареєструйтесь, щоб синхронізувати з сервером.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Button("Увійти або зареєструватися") {
+                    showingConnect = true
+                }
+                .accessibilityIdentifier("openAccountConnect")
+            }
         }
     }
 
     private var hostSection: some View {
-        Section("Хост") {
-            TextField("LAN URL", text: $session.lanURL)
+        Section {
+            TextField(ServerUrlHints.lanPlaceholder, text: $session.lanURL)
                 .textInputAutocapitalization(.never)
                 .keyboardType(.URL)
-            TextField("Tailscale URL", text: $session.tailscaleURL)
+                .accessibilityIdentifier("settingsLanURL")
+            TextField(ServerUrlHints.tailscalePlaceholder, text: $session.tailscaleURL)
                 .textInputAutocapitalization(.never)
                 .keyboardType(.URL)
-            Button("Зберегти URL") { session.saveHosts() }
+        } header: {
+            Text("Сервер")
+        } footer: {
+            Text(ServerUrlHints.lanSupportingText)
         }
     }
 
@@ -144,18 +178,6 @@ struct SettingsView: View {
                         Button("Видалити ключ", role: .destructive) { llm.removeOwnKey() }
                     }
                 }
-            }
-        }
-    }
-
-    private var accountSection: some View {
-        Section("Сесія") {
-            LabeledContent("Пристрій") {
-                Text(session.deviceId.prefix(8) + "…")
-                    .font(.caption.monospaced())
-            }
-            if session.isPaired {
-                Button("Вийти", role: .destructive) { session.signOut() }
             }
         }
     }

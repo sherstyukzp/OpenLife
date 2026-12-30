@@ -3,27 +3,39 @@ import SwiftUI
 struct ConnectView: View {
     @Bindable var session: SessionStore
     var onConnected: () -> Void
+    var showOfflineEntry: Bool = true
+    var embeddedInSettings: Bool = false
 
     @State private var email = ""
     @State private var password = ""
     @State private var displayName = ""
     @State private var pairCode = ""
     @State private var busy = false
-    @State private var tab: ConnectTab = .register
+    @State private var tab: ConnectTab = .login
     private let client = APIClient()
 
     var body: some View {
         NavigationStack {
             Form {
+                if !embeddedInSettings {
+                    Section {
+                        Text("Вітаємо в OpenLife")
+                            .font(.title2.bold())
+                        Text("Підключіть домашній сервер для синхронізації або працюйте локально на пристрої.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
                 Section {
-                    TextField("http://openlife.local:8787", text: $session.lanURL)
+                    TextField(ServerUrlHints.lanPlaceholder, text: $session.lanURL)
                         .textInputAutocapitalization(.never)
                         .keyboardType(.URL)
                         .textContentType(.URL)
                         .autocorrectionDisabled()
                         .accessibilityIdentifier("serverAddress")
-                        .accessibilityLabel("Адреса сервера")
-                    TextField("http://openlife.tailnet.ts.net:8787", text: $session.tailscaleURL)
+                        .accessibilityLabel("Адреса в Wi‑Fi / LAN")
+                    TextField(ServerUrlHints.tailscalePlaceholder, text: $session.tailscaleURL)
                         .textInputAutocapitalization(.never)
                         .keyboardType(.URL)
                         .textContentType(.URL)
@@ -31,18 +43,20 @@ struct ConnectView: View {
                         .accessibilityIdentifier("tailscaleURL")
                         .accessibilityLabel("Tailscale URL")
                 } header: {
-                    Text("Адреса сервера")
+                    Text("Сервер")
                 } footer: {
-                    Text("LAN або MagicDNS. Той самий `/v1`.")
+                    Text(ServerUrlHints.lanSupportingText + " Tailscale — той самий /v1 API.")
                 }
 
-                Picker("Вхід", selection: $tab) {
-                    ForEach(ConnectTab.allCases) { item in
-                        Text(item.title).tag(item)
+                Section {
+                    Picker("Обліковий запис", selection: $tab) {
+                        ForEach(ConnectTab.allCases) { item in
+                            Text(item.title).tag(item)
+                        }
                     }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("connectTab")
                 }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("connectTab")
 
                 switch tab {
                 case .register:
@@ -71,11 +85,15 @@ struct ConnectView: View {
                             .accessibilityIdentifier("password")
                     }
                 case .pair:
-                    Section("Новий пристрій") {
+                    Section {
                         TextField("Код pairing", text: $pairCode)
                             .textInputAutocapitalization(.never)
                             .keyboardType(.numberPad)
                             .accessibilityIdentifier("pairCode")
+                    } header: {
+                        Text("Новий пристрій")
+                    } footer: {
+                        Text("Код pairing з CLI на Mac для другого пристрою того ж користувача.")
                     }
                 }
 
@@ -95,16 +113,20 @@ struct ConnectView: View {
                     }
                     .disabled(busy)
                     .accessibilityIdentifier("connectSubmit")
-                    Button("Працювати офлайн") {
-                        session.enterOfflineMode()
-                        onConnected()
+                    if showOfflineEntry {
+                        Button("Працювати офлайн") {
+                            session.enterOfflineMode()
+                            onConnected()
+                        }
+                        .accessibilityIdentifier("workOffline")
                     }
-                    .accessibilityIdentifier("workOffline")
                 } footer: {
-                    Text("Повідомлення пишуться на пристрої. Синхронізація — коли хост reachable.")
+                    if showOfflineEntry {
+                        Text("Записи лишаються на пристрої. Синхронізація — коли сервер доступний.")
+                    }
                 }
             }
-            .navigationTitle("Підключення")
+            .navigationTitle(embeddedInSettings ? "Обліковий запис" : "OpenLife")
         }
     }
 
@@ -115,7 +137,11 @@ struct ConnectView: View {
         Task {
             defer { busy = false }
             do {
-                let host = await client.firstReachableHost(session.candidateURLs())
+                let candidates = session.candidateURLs()
+                guard !candidates.isEmpty else {
+                    throw APIClientError.unreachable
+                }
+                let host = await client.firstReachableHost(candidates)
                 guard let host else { throw APIClientError.unreachable }
                 let tokens: TokenResponse
                 switch tab {
@@ -139,15 +165,20 @@ struct ConnectView: View {
                 session.applyTokens(access: tokens.accessToken, refresh: tokens.refreshToken)
                 onConnected()
             } catch {
-                session.lastError = error.localizedDescription
+                if session.candidateURLs().isEmpty {
+                    session.lastError =
+                        "Вкажіть адресу сервера (IP Mac у Wi‑Fi або openlife.local)."
+                } else {
+                    session.lastError = error.localizedDescription
+                }
             }
         }
     }
 }
 
 private enum ConnectTab: String, CaseIterable, Identifiable {
-    case register
     case login
+    case register
     case pair
 
     var id: String { rawValue }

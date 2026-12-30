@@ -10,8 +10,8 @@ import org.junit.Test
 
 class DestNoHomeTest {
     @Test
-    fun signedInDestinationsAreChatAndSettingsOnly() {
-        assertEquals(listOf(Dest.Chat, Dest.Settings), Dest.entries.toList())
+    fun signedInDestinationsAreChatSettingsAndConnect() {
+        assertEquals(listOf(Dest.Chat, Dest.Settings, Dest.Connect), Dest.entries.toList())
     }
 
     @Test
