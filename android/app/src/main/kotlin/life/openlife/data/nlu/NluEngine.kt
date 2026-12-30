@@ -64,8 +64,8 @@ class NluEngine(
         OnnxTensor.createTensor(env, LongBuffer.wrap(attention), shape).use { maskTensor ->
         val results = loaded.session.run(mapOf("input_ids" to inputTensor, "attention_mask" to maskTensor))
         results.use { out ->
-                val intentArr = out.get("intent_logits")!!.value as Array<*>
-                val slotArr = out.get("slot_logits")!!.value as Array<*>
+                val intentArr = out.get("intent_logits").get().value as Array<*>
+                val slotArr = out.get("slot_logits").get().value as Array<*>
                 @Suppress("UNCHECKED_CAST")
                 val intentLogits = (intentArr[0] as FloatArray)
                 @Suppress("UNCHECKED_CAST")
@@ -73,7 +73,7 @@ class NluEngine(
                 val (intentIdx, confidence) = softmaxArgmax(intentLogits)
                 val intent = loaded.pack.labels.intents.getOrElse(intentIdx) { "intent_$intentIdx" }
                 val nTags = loaded.pack.labels.tagCount
-                val offsets = encoding.characterOffsets.map { it.first to it.second }
+                val offsets = encoding.charTokenSpans.map { it.start to it.end }
                 val tags = buildList {
                     for (t in slotLogits.indices) {
                         val row = slotLogits[t]
