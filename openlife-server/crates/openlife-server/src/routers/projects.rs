@@ -2,12 +2,14 @@ use crate::dto::{ProjectCreate, ProjectPatch, ProjectResponse};
 use crate::extractors::AuthUser;
 use crate::http::{AppError, ListQuery};
 use crate::models::ProjectRow;
+use crate::routers::crud::{self, Origin};
 use crate::state::AppState;
 use crate::util::{new_id, now};
 use axum::extract::{Path, Query, State};
 use axum::{Json, Router};
-use openlife_core::{MutationStatus, PushRecord, SyncEventType};
-use serde_json::json;
+use openlife_core::SyncEventType;
+use serde_json::{json, Value};
+use sqlx::SqliteConnection;
 
 const COLS: &str = "id, client_id, user_id, created_at, updated_at, is_archived, archived_at, version, updated_by_device_id, name, icon_name, color_name, notes, is_favorite, sort_order";
 
@@ -35,13 +37,17 @@ fn to_resp(r: ProjectRow) -> ProjectResponse {
     }
 }
 
-async fn fetch(state: &AppState, user_id: &str, client_id: &str) -> Result<ProjectRow, AppError> {
+async fn fetch(
+    conn: &mut SqliteConnection,
+    user_id: &str,
+    client_id: &str,
+) -> Result<ProjectRow, AppError> {
     sqlx::query_as::<_, ProjectRow>(&format!(
         "SELECT {COLS} FROM projects WHERE user_id = ? AND client_id = ?"
     ))
     .bind(user_id)
     .bind(client_id)
-    .fetch_optional(&state.pool)
+    .fetch_optional(conn)
     .await?
     .ok_or_else(|| AppError::NotFound("Не знайдено".into()))
 }
@@ -69,42 +75,11 @@ async fn create(
     user: AuthUser,
     Json(body): Json<ProjectCreate>,
 ) -> Result<Json<ProjectResponse>, AppError> {
-    let client_id = super::crud::client_id(body.client_id);
-    let ts = now();
-    sqlx::query(
-        "INSERT INTO projects
-         (id, client_id, user_id, created_at, updated_at, is_archived, archived_at, version, updated_by_device_id,
-          name, icon_name, color_name, notes, is_favorite, sort_order)
-         VALUES (?, ?, ?, ?, ?, 0, NULL, 1, ?, ?, ?, ?, ?, ?, ?)",
-    )
-    .bind(new_id())
-    .bind(&client_id)
-    .bind(&user.id)
-    .bind(&ts)
-    .bind(&ts)
-    .bind(&user.device_id)
-    .bind(&body.name)
-    .bind(&body.icon_name)
-    .bind(&body.color_name)
-    .bind(&body.notes)
-    .bind(body.is_favorite.unwrap_or(false))
-    .bind(body.sort_order.unwrap_or(0))
-    .execute(&state.pool)
-    .await?;
-    let row = fetch(&state, &user.id, &client_id).await?;
-    let payload = serde_json::to_value(to_resp(row.clone())).unwrap_or(json!({}));
-    crate::sync::writer::record_pool(
-        &state.pool,
-        &user.id,
-        user.device_id.as_deref(),
-        "project",
-        &client_id,
-        SyncEventType::Created,
-        1,
-        &payload,
-        "",
-    )
-    .await?;
+    let client_id = crud::client_id(body.client_id.clone());
+    let mut tx = crud::begin(&state.pool).await?;
+    let origin = Origin::rest(user.device_id.as_deref());
+    let row = insert(&mut tx, &user.id, &client_id, body.into(), origin).await?;
+    tx.commit().await?;
     Ok(Json(to_resp(row)))
 }
 
@@ -113,7 +88,8 @@ async fn get_one(
     user: AuthUser,
     Path(id): Path<String>,
 ) -> Result<Json<ProjectResponse>, AppError> {
-    Ok(Json(to_resp(fetch(&state, &user.id, &id).await?)))
+    let mut conn = state.pool.acquire().await?;
+    Ok(Json(to_resp(fetch(&mut conn, &user.id, &id).await?)))
 }
 
 async fn patch(
@@ -122,46 +98,10 @@ async fn patch(
     Path(id): Path<String>,
     Json(body): Json<ProjectPatch>,
 ) -> Result<Json<ProjectResponse>, AppError> {
-    let ts = now();
-    sqlx::query(
-        "UPDATE projects SET
-            name = COALESCE(?, name),
-            icon_name = COALESCE(?, icon_name),
-            color_name = COALESCE(?, color_name),
-            notes = COALESCE(?, notes),
-            is_favorite = COALESCE(?, is_favorite),
-            sort_order = COALESCE(?, sort_order),
-            is_archived = COALESCE(?, is_archived),
-            version = version + 1, updated_at = ?, updated_by_device_id = ?
-         WHERE user_id = ? AND client_id = ?",
-    )
-    .bind(&body.name)
-    .bind(&body.icon_name)
-    .bind(&body.color_name)
-    .bind(&body.notes)
-    .bind(body.is_favorite)
-    .bind(body.sort_order)
-    .bind(body.is_archived)
-    .bind(&ts)
-    .bind(&user.device_id)
-    .bind(&user.id)
-    .bind(&id)
-    .execute(&state.pool)
-    .await?;
-    let row = fetch(&state, &user.id, &id).await?;
-    let payload = serde_json::to_value(to_resp(row.clone())).unwrap_or(json!({}));
-    crate::sync::writer::record_pool(
-        &state.pool,
-        &user.id,
-        user.device_id.as_deref(),
-        "project",
-        &id,
-        SyncEventType::Updated,
-        row.version,
-        &payload,
-        "",
-    )
-    .await?;
+    let mut tx = crud::begin(&state.pool).await?;
+    let origin = Origin::rest(user.device_id.as_deref());
+    let row = update(&mut tx, &user.id, &id, body, origin).await?;
+    tx.commit().await?;
     Ok(Json(to_resp(row)))
 }
 
@@ -169,65 +109,155 @@ async fn delete(
     State(state): State<AppState>,
     user: AuthUser,
     Path(id): Path<String>,
-) -> Result<Json<serde_json::Value>, AppError> {
-    let v = super::crud::archive(&state.pool, "projects", &user.id, &id, false).await?;
-    crate::sync::writer::record_pool(
-        &state.pool,
-        &user.id,
-        user.device_id.as_deref(),
-        "project",
-        &id,
-        SyncEventType::Archived,
-        v,
-        &json!({ "id": id }),
-        "",
-    )
-    .await?;
+) -> Result<Json<Value>, AppError> {
+    let mut tx = crud::begin(&state.pool).await?;
+    let origin = Origin::rest(user.device_id.as_deref());
+    update(&mut tx, &user.id, &id, archived(), origin).await?;
+    tx.commit().await?;
     Ok(Json(json!({ "archived": true })))
 }
 
-pub async fn upsert_from_sync(
-    state: &AppState,
-    user: &AuthUser,
-    rec: &PushRecord,
-    _device: &str,
-) -> Result<(MutationStatus, i64, i64), AppError> {
-    let body: ProjectCreate = serde_json::from_value(rec.payload.clone())
-        .map_err(|e| AppError::Validation(e.to_string()))?;
-    let exists = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM projects WHERE user_id = ? AND client_id = ?",
-    )
-    .bind(&user.id)
-    .bind(&rec.client_id)
-    .fetch_one(&state.pool)
-    .await?;
-    if exists == 0 {
-        let _ = create(
-            State(state.clone()),
-            user.clone(),
-            Json(ProjectCreate {
-                client_id: Some(rec.client_id.clone()),
-                ..body
-            }),
-        )
-        .await?;
-    } else {
-        let _ = patch(
-            State(state.clone()),
-            user.clone(),
-            Path(rec.client_id.clone()),
-            Json(ProjectPatch {
-                name: Some(body.name),
-                icon_name: body.icon_name,
-                color_name: body.color_name,
-                notes: body.notes,
-                is_favorite: body.is_favorite,
-                sort_order: body.sort_order,
-                is_archived: Some(rec.is_archived),
-            }),
-        )
-        .await?;
+fn archived() -> ProjectPatch {
+    ProjectPatch {
+        is_archived: Some(true),
+        ..Default::default()
     }
-    let row = fetch(state, &user.id, &rec.client_id).await?;
-    Ok((MutationStatus::Accepted, row.version, 0))
+}
+
+async fn insert(
+    conn: &mut SqliteConnection,
+    user_id: &str,
+    client_id: &str,
+    body: ProjectPatch,
+    origin: Origin<'_>,
+) -> Result<ProjectRow, AppError> {
+    let ts = now();
+    sqlx::query(
+        "INSERT INTO projects
+         (id, client_id, user_id, created_at, updated_at, is_archived, archived_at, version, updated_by_device_id,
+          name, icon_name, color_name, notes, is_favorite, sort_order)
+         VALUES (?, ?, ?, ?, ?, 0, NULL, 1, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(new_id())
+    .bind(client_id)
+    .bind(user_id)
+    .bind(&ts)
+    .bind(&ts)
+    .bind(origin.device)
+    .bind(crud::require_name(body.name)?)
+    .bind(body.icon_name.flatten())
+    .bind(body.color_name.flatten())
+    .bind(body.notes.flatten())
+    .bind(body.is_favorite.unwrap_or(false))
+    .bind(body.sort_order.unwrap_or(0))
+    .execute(&mut *conn)
+    .await?;
+    finish(conn, user_id, client_id, SyncEventType::Created, origin).await
+}
+
+async fn update(
+    conn: &mut SqliteConnection,
+    user_id: &str,
+    client_id: &str,
+    body: ProjectPatch,
+    origin: Origin<'_>,
+) -> Result<ProjectRow, AppError> {
+    let mut row = fetch(conn, user_id, client_id).await?;
+    let was_archived = row.is_archived;
+    if body.name.is_some() {
+        row.name = crud::require_name(body.name)?;
+    }
+    if let Some(v) = body.icon_name {
+        row.icon_name = v;
+    }
+    if let Some(v) = body.color_name {
+        row.color_name = v;
+    }
+    if let Some(v) = body.notes {
+        row.notes = v;
+    }
+    row.is_favorite = body.is_favorite.unwrap_or(row.is_favorite);
+    row.sort_order = body.sort_order.unwrap_or(row.sort_order);
+    row.is_archived = body.is_archived.unwrap_or(row.is_archived);
+    let ts = now();
+    if row.is_archived != was_archived {
+        row.archived_at = row.is_archived.then(|| ts.clone());
+    }
+    sqlx::query(
+        "UPDATE projects SET
+            name = ?, icon_name = ?, color_name = ?, notes = ?, is_favorite = ?, sort_order = ?,
+            is_archived = ?, archived_at = ?,
+            version = version + 1, updated_at = ?, updated_by_device_id = ?
+         WHERE user_id = ? AND client_id = ?",
+    )
+    .bind(&row.name)
+    .bind(&row.icon_name)
+    .bind(&row.color_name)
+    .bind(&row.notes)
+    .bind(row.is_favorite)
+    .bind(row.sort_order)
+    .bind(row.is_archived)
+    .bind(&row.archived_at)
+    .bind(&ts)
+    .bind(origin.device)
+    .bind(user_id)
+    .bind(client_id)
+    .execute(&mut *conn)
+    .await?;
+    let event = if row.is_archived {
+        SyncEventType::Archived
+    } else {
+        SyncEventType::Updated
+    };
+    if row.is_archived && !was_archived {
+        crud::unlink(conn, user_id, "project_client_id", client_id, origin).await?;
+    }
+    finish(conn, user_id, client_id, event, origin).await
+}
+
+async fn finish(
+    conn: &mut SqliteConnection,
+    user_id: &str,
+    client_id: &str,
+    event: SyncEventType,
+    origin: Origin<'_>,
+) -> Result<ProjectRow, AppError> {
+    let row = fetch(conn, user_id, client_id).await?;
+    let payload = serde_json::to_value(to_resp(row.clone())).unwrap_or(json!({}));
+    crud::record(
+        conn,
+        user_id,
+        origin,
+        "project",
+        client_id,
+        event,
+        row.version,
+        &payload,
+    )
+    .await?;
+    Ok(row)
+}
+
+/// Applies one pushed record. `body` is `None` for a deletion.
+pub async fn apply_sync(
+    conn: &mut SqliteConnection,
+    user_id: &str,
+    client_id: &str,
+    exists: bool,
+    body: Option<Value>,
+    origin: Origin<'_>,
+) -> Result<i64, AppError> {
+    let body = match body {
+        Some(payload) => ProjectPatch {
+            is_archived: Some(false),
+            ..crate::sync::decode(payload)?
+        },
+        None => archived(),
+    };
+    let row = if exists {
+        update(conn, user_id, client_id, body, origin).await?
+    } else {
+        insert(conn, user_id, client_id, body, origin).await?
+    };
+    Ok(row.version)
 }

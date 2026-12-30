@@ -1,14 +1,17 @@
 use crate::dto::{TaskCreate, TaskPatch, TaskResponse};
 use crate::extractors::AuthUser;
-use crate::http::{AppError, ListQuery};
+use crate::http::AppError;
 use crate::models::TaskRow;
+use crate::routers::crud::{self, Origin};
 use crate::state::AppState;
 use crate::util::{new_id, now, today_utc};
 use axum::extract::{Path, Query, State};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use openlife_core::{MutationStatus, PushRecord, SyncEventType};
-use serde_json::json;
+use openlife_core::SyncEventType;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use sqlx::SqliteConnection;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -43,32 +46,72 @@ fn to_resp(r: TaskRow) -> TaskResponse {
 
 const COLS: &str = "id, client_id, user_id, created_at, updated_at, is_archived, archived_at, version, updated_by_device_id, title, notes, priority, due_date, scheduled_date, start_time, end_time, completed_at, is_inbox, sort_order, project_client_id, goal_client_id";
 
-async fn fetch(state: &AppState, user_id: &str, client_id: &str) -> Result<TaskRow, AppError> {
+async fn fetch(
+    conn: &mut SqliteConnection,
+    user_id: &str,
+    client_id: &str,
+) -> Result<TaskRow, AppError> {
     sqlx::query_as::<_, TaskRow>(&format!(
         "SELECT {COLS} FROM tasks WHERE user_id = ? AND client_id = ?"
     ))
     .bind(user_id)
     .bind(client_id)
-    .fetch_optional(&state.pool)
+    .fetch_optional(conn)
     .await?
     .ok_or_else(|| AppError::NotFound("Не знайдено".into()))
+}
+
+/// Version and sync payload of the task as it stands inside a transaction.
+pub(super) async fn snapshot(
+    conn: &mut SqliteConnection,
+    user_id: &str,
+    client_id: &str,
+) -> Result<(i64, Value), AppError> {
+    let row = fetch(conn, user_id, client_id).await?;
+    let version = row.version;
+    Ok((
+        version,
+        serde_json::to_value(to_resp(row)).unwrap_or(json!({})),
+    ))
+}
+
+#[derive(Debug, Deserialize)]
+struct TaskListQuery {
+    #[serde(default)]
+    skip: i64,
+    #[serde(default = "crate::http::default_limit")]
+    limit: i64,
+    #[serde(default)]
+    archived: bool,
+    project_client_id: Option<String>,
+    goal_client_id: Option<String>,
+    completed: Option<bool>,
 }
 
 async fn list(
     State(state): State<AppState>,
     user: AuthUser,
-    Query(q): Query<ListQuery>,
+    Query(q): Query<TaskListQuery>,
 ) -> Result<Json<Vec<TaskResponse>>, AppError> {
     let rows = sqlx::query_as::<_, TaskRow>(&format!(
         "SELECT {COLS} FROM tasks
-         WHERE user_id = ? AND (? = 1 OR is_archived = 0)
+         WHERE user_id = ? AND (? OR is_archived = 0)
+           AND (? IS NULL OR project_client_id = ?)
+           AND (? IS NULL OR goal_client_id = ?)
+           AND (? IS NULL OR (completed_at IS NOT NULL) = ?)
          ORDER BY sort_order, created_at
          LIMIT ? OFFSET ?"
     ))
     .bind(&user.id)
-    .bind(q.include_archived())
-    .bind(q.limit())
-    .bind(q.skip())
+    .bind(q.archived)
+    .bind(&q.project_client_id)
+    .bind(&q.project_client_id)
+    .bind(&q.goal_client_id)
+    .bind(&q.goal_client_id)
+    .bind(q.completed)
+    .bind(q.completed)
+    .bind(q.limit.clamp(1, 1000))
+    .bind(q.skip.max(0))
     .fetch_all(&state.pool)
     .await?;
     Ok(Json(rows.into_iter().map(to_resp).collect()))
@@ -115,63 +158,12 @@ pub async fn create(
     user: AuthUser,
     Json(body): Json<TaskCreate>,
 ) -> Result<Json<TaskResponse>, AppError> {
-    let row = insert_task(&state, &user, body, user.device_id.as_deref()).await?;
+    let client_id = crud::client_id(body.client_id.clone());
+    let mut tx = crud::begin(&state.pool).await?;
+    let origin = Origin::rest(user.device_id.as_deref());
+    let row = insert(&mut tx, &user.id, &client_id, body.into(), origin).await?;
+    tx.commit().await?;
     Ok(Json(to_resp(row)))
-}
-
-async fn insert_task(
-    state: &AppState,
-    user: &AuthUser,
-    body: TaskCreate,
-    device: Option<&str>,
-) -> Result<TaskRow, AppError> {
-    if body.title.len() > 1000 {
-        return Err(AppError::Validation("title too long".into()));
-    }
-    let client_id = super::crud::client_id(body.client_id);
-    let id = new_id();
-    let ts = now();
-    let inbox = body.is_inbox.unwrap_or(false);
-    sqlx::query(
-        "INSERT INTO tasks
-         (id, client_id, user_id, created_at, updated_at, is_archived, archived_at, version, updated_by_device_id,
-          title, notes, priority, due_date, scheduled_date, start_time, end_time, completed_at, is_inbox, sort_order, project_client_id, goal_client_id)
-         VALUES (?, ?, ?, ?, ?, 0, NULL, 1, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)",
-    )
-    .bind(&id)
-    .bind(&client_id)
-    .bind(&user.id)
-    .bind(&ts)
-    .bind(&ts)
-    .bind(device)
-    .bind(&body.title)
-    .bind(&body.notes)
-    .bind(body.priority.unwrap_or(0))
-    .bind(&body.due_date)
-    .bind(&body.scheduled_date)
-    .bind(&body.start_time)
-    .bind(&body.end_time)
-    .bind(inbox)
-    .bind(body.sort_order.unwrap_or(0))
-    .bind(&body.project_client_id)
-    .bind(&body.goal_client_id)
-    .execute(&state.pool)
-    .await?;
-    let row = fetch(state, &user.id, &client_id).await?;
-    let payload = serde_json::to_value(to_resp(row.clone())).unwrap_or(json!({}));
-    crate::sync::writer::record_pool(
-        &state.pool,
-        &user.id,
-        device,
-        "task",
-        &client_id,
-        SyncEventType::Created,
-        1,
-        &payload,
-        "",
-    )
-    .await?;
-    Ok(row)
 }
 
 async fn get_one(
@@ -179,7 +171,8 @@ async fn get_one(
     user: AuthUser,
     Path(id): Path<String>,
 ) -> Result<Json<TaskResponse>, AppError> {
-    Ok(Json(to_resp(fetch(&state, &user.id, &id).await?)))
+    let mut conn = state.pool.acquire().await?;
+    Ok(Json(to_resp(fetch(&mut conn, &user.id, &id).await?)))
 }
 
 async fn patch(
@@ -188,62 +181,19 @@ async fn patch(
     Path(id): Path<String>,
     Json(body): Json<TaskPatch>,
 ) -> Result<Json<TaskResponse>, AppError> {
-    let current = fetch(&state, &user.id, &id).await?;
-    let ts = now();
-    sqlx::query(
-        "UPDATE tasks SET
-            title = COALESCE(?, title),
-            notes = COALESCE(?, notes),
-            priority = COALESCE(?, priority),
-            due_date = COALESCE(?, due_date),
-            scheduled_date = COALESCE(?, scheduled_date),
-            start_time = COALESCE(?, start_time),
-            end_time = COALESCE(?, end_time),
-            completed_at = COALESCE(?, completed_at),
-            is_inbox = COALESCE(?, is_inbox),
-            sort_order = COALESCE(?, sort_order),
-            is_archived = COALESCE(?, is_archived),
-            project_client_id = COALESCE(?, project_client_id),
-            goal_client_id = COALESCE(?, goal_client_id),
-            version = version + 1,
-            updated_at = ?,
-            updated_by_device_id = ?
-         WHERE user_id = ? AND client_id = ?",
-    )
-    .bind(&body.title)
-    .bind(&body.notes)
-    .bind(body.priority)
-    .bind(&body.due_date)
-    .bind(&body.scheduled_date)
-    .bind(&body.start_time)
-    .bind(&body.end_time)
-    .bind(&body.completed_at)
-    .bind(body.is_inbox)
-    .bind(body.sort_order)
-    .bind(body.is_archived)
-    .bind(&body.project_client_id)
-    .bind(&body.goal_client_id)
-    .bind(&ts)
-    .bind(&user.device_id)
-    .bind(&user.id)
-    .bind(&id)
-    .execute(&state.pool)
-    .await?;
-    let _ = current;
-    let row = fetch(&state, &user.id, &id).await?;
-    let payload = serde_json::to_value(to_resp(row.clone())).unwrap_or(json!({}));
-    crate::sync::writer::record_pool(
-        &state.pool,
-        &user.id,
-        user.device_id.as_deref(),
-        "task",
-        &id,
-        SyncEventType::Updated,
-        row.version,
-        &payload,
-        "",
-    )
-    .await?;
+    patch_task(&state, &user, &id, body).await
+}
+
+async fn patch_task(
+    state: &AppState,
+    user: &AuthUser,
+    id: &str,
+    body: TaskPatch,
+) -> Result<Json<TaskResponse>, AppError> {
+    let mut tx = crud::begin(&state.pool).await?;
+    let origin = Origin::rest(user.device_id.as_deref());
+    let row = update(&mut tx, &user.id, id, body, origin).await?;
+    tx.commit().await?;
     Ok(Json(to_resp(row)))
 }
 
@@ -251,21 +201,11 @@ async fn delete(
     State(state): State<AppState>,
     user: AuthUser,
     Path(id): Path<String>,
-) -> Result<Json<serde_json::Value>, AppError> {
-    let row = fetch(&state, &user.id, &id).await?;
-    super::crud::archive(&state.pool, "tasks", &user.id, &id, true).await?;
-    crate::sync::writer::record_pool(
-        &state.pool,
-        &user.id,
-        user.device_id.as_deref(),
-        "task",
-        &id,
-        SyncEventType::Deleted,
-        row.version,
-        &json!({ "id": id }),
-        "",
-    )
-    .await?;
+) -> Result<Json<Value>, AppError> {
+    let mut tx = crud::begin(&state.pool).await?;
+    let origin = Origin::rest(user.device_id.as_deref());
+    remove(&mut tx, &user.id, &id, origin).await?;
+    tx.commit().await?;
     Ok(Json(json!({ "deleted": true })))
 }
 
@@ -274,27 +214,11 @@ async fn complete(
     user: AuthUser,
     Path(id): Path<String>,
 ) -> Result<Json<TaskResponse>, AppError> {
-    patch(
-        State(state),
-        user,
-        Path(id),
-        Json(TaskPatch {
-            title: None,
-            notes: None,
-            priority: None,
-            due_date: None,
-            scheduled_date: None,
-            start_time: None,
-            end_time: None,
-            completed_at: Some(now()),
-            is_inbox: None,
-            sort_order: None,
-            is_archived: None,
-            project_client_id: None,
-            goal_client_id: None,
-        }),
-    )
-    .await
+    let body = TaskPatch {
+        completed_at: Some(Some(now())),
+        ..Default::default()
+    };
+    patch_task(&state, &user, &id, body).await
 }
 
 async fn uncomplete(
@@ -302,77 +226,217 @@ async fn uncomplete(
     user: AuthUser,
     Path(id): Path<String>,
 ) -> Result<Json<TaskResponse>, AppError> {
-    let ts = now();
-    sqlx::query(
-        "UPDATE tasks SET completed_at = NULL, version = version + 1, updated_at = ?
-         WHERE user_id = ? AND client_id = ?",
-    )
-    .bind(&ts)
-    .bind(&user.id)
-    .bind(&id)
-    .execute(&state.pool)
-    .await?;
-    Ok(Json(to_resp(fetch(&state, &user.id, &id).await?)))
+    let body = TaskPatch {
+        completed_at: Some(None),
+        ..Default::default()
+    };
+    patch_task(&state, &user, &id, body).await
 }
 
-pub async fn upsert_from_sync(
-    state: &AppState,
-    user: &AuthUser,
-    rec: &PushRecord,
-    device: &str,
-) -> Result<(MutationStatus, i64, i64), AppError> {
-    let mut payload: TaskCreate = serde_json::from_value(rec.payload.clone())
-        .map_err(|e| AppError::Validation(e.to_string()))?;
-    payload.client_id = Some(rec.client_id.clone());
-    if rec.is_archived {
-        let _ = super::crud::archive(&state.pool, "tasks", &user.id, &rec.client_id, true).await;
-        return Ok((MutationStatus::Accepted, rec.version, 0));
+async fn insert(
+    conn: &mut SqliteConnection,
+    user_id: &str,
+    client_id: &str,
+    body: TaskPatch,
+    origin: Origin<'_>,
+) -> Result<TaskRow, AppError> {
+    let project = body.project_client_id.flatten();
+    let project = crud::check_link(conn, "projects", user_id, project, origin).await?;
+    let goal = body.goal_client_id.flatten();
+    let goal = crud::check_link(conn, "goals", user_id, goal, origin).await?;
+    let ts = now();
+    sqlx::query(
+        "INSERT INTO tasks
+         (id, client_id, user_id, created_at, updated_at, is_archived, archived_at, version, updated_by_device_id,
+          title, notes, priority, due_date, scheduled_date, start_time, end_time, completed_at, is_inbox, sort_order, project_client_id, goal_client_id)
+         VALUES (?, ?, ?, ?, ?, 0, NULL, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(new_id())
+    .bind(client_id)
+    .bind(user_id)
+    .bind(&ts)
+    .bind(&ts)
+    .bind(origin.device)
+    .bind(crud::require_name(body.title)?)
+    .bind(body.notes.flatten())
+    .bind(body.priority.unwrap_or(0))
+    .bind(crud::check_date("due_date", body.due_date.flatten())?)
+    .bind(crud::check_date("scheduled_date", body.scheduled_date.flatten())?)
+    .bind(body.start_time.flatten())
+    .bind(body.end_time.flatten())
+    .bind(crud::check_date("completed_at", body.completed_at.flatten())?)
+    .bind(body.is_inbox.unwrap_or(false))
+    .bind(body.sort_order.unwrap_or(0))
+    .bind(project)
+    .bind(goal)
+    .execute(&mut *conn)
+    .await?;
+    finish(conn, user_id, client_id, SyncEventType::Created, origin).await
+}
+
+async fn update(
+    conn: &mut SqliteConnection,
+    user_id: &str,
+    client_id: &str,
+    body: TaskPatch,
+    origin: Origin<'_>,
+) -> Result<TaskRow, AppError> {
+    let mut row = fetch(conn, user_id, client_id).await?;
+    let was_archived = row.is_archived;
+    if body.title.is_some() {
+        row.title = crud::require_name(body.title)?;
     }
-    let exists = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM tasks WHERE user_id = ? AND client_id = ?",
+    if let Some(v) = body.notes {
+        row.notes = v;
+    }
+    if let Some(v) = body.due_date {
+        row.due_date = crud::check_date("due_date", v)?;
+    }
+    if let Some(v) = body.scheduled_date {
+        row.scheduled_date = crud::check_date("scheduled_date", v)?;
+    }
+    if let Some(v) = body.start_time {
+        row.start_time = v;
+    }
+    if let Some(v) = body.end_time {
+        row.end_time = v;
+    }
+    if let Some(v) = body.completed_at {
+        row.completed_at = crud::check_date("completed_at", v)?;
+    }
+    if let Some(v) = body.project_client_id {
+        row.project_client_id = crud::check_link(conn, "projects", user_id, v, origin).await?;
+    }
+    if let Some(v) = body.goal_client_id {
+        row.goal_client_id = crud::check_link(conn, "goals", user_id, v, origin).await?;
+    }
+    row.priority = body.priority.unwrap_or(row.priority);
+    row.is_inbox = body.is_inbox.unwrap_or(row.is_inbox);
+    row.sort_order = body.sort_order.unwrap_or(row.sort_order);
+    row.is_archived = body.is_archived.unwrap_or(row.is_archived);
+    let ts = now();
+    if row.is_archived != was_archived {
+        row.archived_at = row.is_archived.then(|| ts.clone());
+    }
+    sqlx::query(
+        "UPDATE tasks SET
+            title = ?, notes = ?, priority = ?, due_date = ?, scheduled_date = ?, start_time = ?, end_time = ?,
+            completed_at = ?, is_inbox = ?, sort_order = ?, is_archived = ?, archived_at = ?,
+            project_client_id = ?, goal_client_id = ?,
+            version = version + 1, updated_at = ?, updated_by_device_id = ?
+         WHERE user_id = ? AND client_id = ?",
     )
-    .bind(&user.id)
-    .bind(&rec.client_id)
-    .fetch_one(&state.pool)
+    .bind(&row.title)
+    .bind(&row.notes)
+    .bind(row.priority)
+    .bind(&row.due_date)
+    .bind(&row.scheduled_date)
+    .bind(&row.start_time)
+    .bind(&row.end_time)
+    .bind(&row.completed_at)
+    .bind(row.is_inbox)
+    .bind(row.sort_order)
+    .bind(row.is_archived)
+    .bind(&row.archived_at)
+    .bind(&row.project_client_id)
+    .bind(&row.goal_client_id)
+    .bind(&ts)
+    .bind(origin.device)
+    .bind(user_id)
+    .bind(client_id)
+    .execute(&mut *conn)
     .await?;
-    let row = if exists == 0 {
-        insert_task(state, user, payload, Some(device)).await?
+    let event = if row.is_archived {
+        SyncEventType::Archived
     } else {
-        patch(
-            State(state.clone()),
-            user.clone(),
-            Path(rec.client_id.clone()),
-            Json(TaskPatch {
-                title: Some(payload.title),
-                notes: payload.notes,
-                priority: payload.priority,
-                due_date: payload.due_date,
-                scheduled_date: payload.scheduled_date,
-                start_time: payload.start_time,
-                end_time: payload.end_time,
-                completed_at: None,
-                is_inbox: payload.is_inbox,
-                sort_order: payload.sort_order,
-                is_archived: Some(rec.is_archived),
-                project_client_id: payload.project_client_id,
-                goal_client_id: payload.goal_client_id,
-            }),
-        )
-        .await?
-        .0;
-        fetch(state, &user.id, &rec.client_id).await?
+        SyncEventType::Updated
     };
-    let cursor = crate::sync::writer::record_pool(
-        &state.pool,
-        &user.id,
-        Some(device),
-        "task",
-        &rec.client_id,
-        SyncEventType::Updated,
-        row.version,
-        &rec.payload,
-        &rec.mutation_id,
+    finish(conn, user_id, client_id, event, origin).await
+}
+
+/// Tasks are deleted for good. The event keeps the last state, because phones decode it before deleting.
+async fn remove(
+    conn: &mut SqliteConnection,
+    user_id: &str,
+    client_id: &str,
+    origin: Origin<'_>,
+) -> Result<i64, AppError> {
+    let (version, payload) = snapshot(conn, user_id, client_id).await?;
+    let version = version + 1;
+    sqlx::query("DELETE FROM tasks WHERE user_id = ? AND client_id = ?")
+        .bind(user_id)
+        .bind(client_id)
+        .execute(&mut *conn)
+        .await?;
+    let event = SyncEventType::Deleted;
+    crud::record(
+        conn, user_id, origin, "task", client_id, event, version, &payload,
     )
     .await?;
-    Ok((MutationStatus::Accepted, row.version, cursor))
+    Ok(version)
+}
+
+async fn finish(
+    conn: &mut SqliteConnection,
+    user_id: &str,
+    client_id: &str,
+    event: SyncEventType,
+    origin: Origin<'_>,
+) -> Result<TaskRow, AppError> {
+    let row = fetch(conn, user_id, client_id).await?;
+    let payload = serde_json::to_value(to_resp(row.clone())).unwrap_or(json!({}));
+    crud::record(
+        conn,
+        user_id,
+        origin,
+        "task",
+        client_id,
+        event,
+        row.version,
+        &payload,
+    )
+    .await?;
+    Ok(row)
+}
+
+/// Applies one pushed record. `body` is `None` for a deletion.
+pub async fn apply_sync(
+    conn: &mut SqliteConnection,
+    user_id: &str,
+    client_id: &str,
+    exists: bool,
+    body: Option<Value>,
+    origin: Origin<'_>,
+) -> Result<i64, AppError> {
+    let Some(payload) = body else {
+        return remove(conn, user_id, client_id, origin).await;
+    };
+    let body = TaskPatch {
+        is_archived: Some(false),
+        ..crate::sync::decode(payload)?
+    };
+    let asked = [
+        body.project_client_id.clone().flatten(),
+        body.goal_client_id.clone().flatten(),
+    ];
+    let row = if exists {
+        update(conn, user_id, client_id, body, origin).await?
+    } else {
+        insert(conn, user_id, client_id, body, origin).await?
+    };
+    let kept = [&row.project_client_id, &row.goal_client_id];
+    if asked
+        .iter()
+        .zip(kept)
+        .any(|(a, k)| a.is_some() && k.is_none())
+    {
+        // The link pointed to something deleted. Tell the phone that it is gone.
+        let (version, payload) = snapshot(conn, user_id, client_id).await?;
+        let (origin, event) = (origin.side_effect(), SyncEventType::Updated);
+        crud::record(
+            conn, user_id, origin, "task", client_id, event, version, &payload,
+        )
+        .await?;
+    }
+    Ok(row.version)
 }

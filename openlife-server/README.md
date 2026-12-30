@@ -28,6 +28,18 @@ Listens on `0.0.0.0:8787`. Data: `./data/openlife.sqlite3`. Backup copies go to 
 
 iOS App Transport Security: allow HTTP for `openlife.local` or put TLS in front.
 
+## Sync
+
+Phones push their queue to `POST /v1/sync/push`, then read `GET /v1/sync/pull?since_version=…`.
+
+- Send `since_version` (the current pull cursor) with every push. `sync_version` in the answer is then safe to store as the new cursor: it never skips a change that the phone has not seen. Without it the server assumes that the phone pulled right after its previous push.
+- `results` keeps the order of `records`. `accepted`: applied. `conflicted`: someone else changed or deleted the entity after `base_version`. `rejected`: the record is invalid (`error` says why); the rest of the batch still applies.
+- Several offline edits of one entity may share a `base_version`. A record with a known `mutation_id` is applied once.
+- In a payload and in `PATCH` a missing field keeps its value and `null` clears it.
+- Deleting a project or goal keeps its tasks, goals, habits and notes and clears their link.
+
+Lists: `GET /v1/tasks?project_client_id=&goal_client_id=&completed=`, `GET /v1/goals?project_client_id=`. The progress of a goal of type `tasks` is counted from its linked tasks.
+
 The server does **not** run an LLM. `POST /v1/chat/completions` and `POST /v1/speech` return 501. `GET /v1/ai/config` says inference is on the client. `GET`/`PUT`/`DELETE /v1/ai/key` stores an optional provider API key for phones to fetch. HTTP MCP `POST /v1/mcp` is a 501 placeholder; use stdio.
 
 On-device models (any signed-in user):
