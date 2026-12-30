@@ -33,6 +33,6 @@ xcodebuild -scheme OpenLife \
 2. Open the app on simulator or device; complete **Підключення** (register or login).
 3. **Налаштування → Оновити з сервера** (or run a full **Синхронізувати**). Confirm **Моделі** lists `command/<version>` and **Command NLU** shows **Готово (version)**.
 4. Set LLM mode to **На пристрої**; in **Усе** send e.g. `створи ціль пробіжка`. The assistant reply should mention intent `goal_create` and slots, not only the phrase stub.
-5. If **Command NLU** shows an ONNX error, check that Application Support contains `nlu.int8.onnx`, `labels.json`, and tokenizer files under `OpenLife/Models/command/<version>/`.
+5. If **Command NLU** fails, check Application Support `OpenLife/Models/command/<version>/` for `nlu.int8.onnx`, `tokenizer.json`, `labels.json`, and `lineage.json` (format 7). After **Оновити з сервера**, the row should show **Готово (version)** once ONNX loads; a generic message before opening Settings usually means the engine has not warmed up yet.
 
 `--ui-testing-connect` clears the session so UI tests see the first-install connect screen. `--ui-testing-offline` skips pairing so UI tests can open the chat with no home server. `--ui-testing-open-settings` and `--ui-testing-edit-channel` open those sheets for screenshots.

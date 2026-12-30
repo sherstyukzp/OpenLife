@@ -79,6 +79,7 @@ final class ModelStore {
             }
             installed = Self.loadInstalled(root: root)
             await NluEngine.shared.invalidate()
+            await NluEngine.shared.refreshRuntime()
             lastMessage = "Оновлено моделей: \(pending.count)"
         } catch {
             lastMessage = error.localizedDescription

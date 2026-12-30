@@ -34,6 +34,11 @@ final class NluEngine {
         self.modelsRoot = modelsRoot
     }
 
+    /// Loads ONNX + tokenizer after model sync or when opening Settings (updates `runtimeStatus`).
+    func refreshRuntime() async {
+        _ = await loadIfNeeded()
+    }
+
     func invalidate() {
         loadedVersion = nil
         isModelLoaded = false
@@ -56,7 +61,7 @@ final class NluEngine {
             return "Готово (\(loadedVersion))"
         }
         if let lastLoadError { return lastLoadError }
-        return "Не вдалося відкрити ONNX"
+        return "Модель ще не завантажена (очікуємо перший запуск)"
 #else
         return "Збірка без ONNX (потрібен OPENLIFE_NLU_ORT)"
 #endif
@@ -169,9 +174,15 @@ final class NluEngine {
                 lastLoadError = "ORTEnv недоступний"
                 return false
             }
-            let modelPath = pack.directory.appendingPathComponent(CommandPackLocator.modelFile).path
-            session = try ORTSession(env: env, modelPath: modelPath, sessionOptions: nil)
-            tokenizer = try await AutoTokenizer.from(modelFolder: pack.directory)
+            let modelURL = pack.directory
+                .appendingPathComponent(CommandPackLocator.modelFile)
+                .standardizedFileURL
+            guard FileManager.default.isReadableFile(atPath: modelURL.path) else {
+                lastLoadError = "Немає доступу до \(CommandPackLocator.modelFile)"
+                return false
+            }
+            session = try ORTSession(env: env, modelPath: modelURL.path, sessionOptions: nil)
+            tokenizer = try await AutoTokenizer.from(modelFolder: pack.directory.standardizedFileURL)
             labels = pack.labels
             loadedVersion = pack.version
             isModelLoaded = true

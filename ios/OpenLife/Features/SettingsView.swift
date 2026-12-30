@@ -9,6 +9,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var showingConnect = false
+    @State private var nluRuntimeStatus = NluEngine.shared.runtimeStatus
 
     var body: some View {
         NavigationStack {
@@ -29,8 +30,13 @@ struct SettingsView: View {
             }
             .task {
                 models.reloadInstalled()
+                await refreshCommandNluStatus()
                 await sync.probe(session: session)
                 await llm.refreshLanConfig(baseURL: sync.lastHost, token: session.accessToken)
+            }
+            .onChange(of: models.isPulling) { _, pulling in
+                guard !pulling else { return }
+                Task { await refreshCommandNluStatus() }
             }
             .sheet(isPresented: $showingConnect) {
                 ConnectView(
@@ -116,7 +122,7 @@ struct SettingsView: View {
             .disabled(models.isPulling)
             .accessibilityIdentifier("refreshModels")
             LabeledContent("Command NLU") {
-                Text(NluEngine.shared.runtimeStatus)
+                Text(nluRuntimeStatus)
                     .font(.caption)
                     .multilineTextAlignment(.trailing)
             }
@@ -225,5 +231,10 @@ struct SettingsView: View {
             get: { llm.ownKind },
             set: { llm.setOwnKind($0) }
         )
+    }
+
+    private func refreshCommandNluStatus() async {
+        await NluEngine.shared.refreshRuntime()
+        nluRuntimeStatus = NluEngine.shared.runtimeStatus
     }
 }

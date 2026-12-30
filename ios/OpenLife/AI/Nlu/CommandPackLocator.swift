@@ -4,6 +4,7 @@ enum CommandPackLocator {
     static let modelFile = "nlu.int8.onnx"
     static let labelsFile = "labels.json"
     static let lineageFile = "lineage.json"
+    static let tokenizerFile = "tokenizer.json"
 
     struct CommandPack: Sendable {
         var version: String
@@ -52,21 +53,28 @@ enum CommandPackLocator {
         guard FileManager.default.fileExists(atPath: commandRoot.path, isDirectory: &isDir), isDir.boolValue else {
             return nil
         }
-        let versionDirs = versions.filter { url in
-            var dir: ObjCBool = false
-            return FileManager.default.fileExists(atPath: url.path, isDirectory: &dir) && dir.boolValue
+        let packs = versions.compactMap { url -> CommandPack? in
+            let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+                || {
+                    var dir: ObjCBool = false
+                    return FileManager.default.fileExists(atPath: url.path, isDirectory: &dir) && dir.boolValue
+                }()
+            guard isDirectory else { return nil }
+            return load(directory: url)
         }
-        guard let latest = versionDirs.max(by: { $0.lastPathComponent < $1.lastPathComponent }) else {
-            return nil
-        }
-        return load(directory: latest)
+        return packs.sorted(by: { $0.version < $1.version }).last
     }
 
     static func load(directory: URL) -> CommandPack? {
         let onnx = directory.appendingPathComponent(modelFile)
         let labelsURL = directory.appendingPathComponent(labelsFile)
+        let tokenizerURL = directory.appendingPathComponent(tokenizerFile)
         guard FileManager.default.fileExists(atPath: onnx.path),
+              FileManager.default.isReadableFile(atPath: onnx.path),
+              onnxFileSizeBytes(at: onnx) > 0,
               FileManager.default.fileExists(atPath: labelsURL.path),
+              FileManager.default.fileExists(atPath: tokenizerURL.path),
+              FileManager.default.isReadableFile(atPath: tokenizerURL.path),
               let format = readFormat(directory: directory)
         else { return nil }
         guard format == 7 else { return nil }
@@ -89,5 +97,12 @@ enum CommandPackLocator {
             return format
         }
         return 7
+    }
+
+    private static func onnxFileSizeBytes(at url: URL) -> Int64 {
+        let values = try? url.resourceValues(forKeys: [.fileSizeKey])
+        if let size = values?.fileSize { return Int64(size) }
+        let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
+        return attrs?[.size] as? Int64 ?? 0
     }
 }
