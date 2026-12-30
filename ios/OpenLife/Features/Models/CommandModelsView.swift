@@ -5,82 +5,102 @@ struct CommandModelsView: View {
     @Bindable var sync: SyncEngine
     @Bindable private var models = ModelStore.shared
 
-    @State private var nluRuntimeStatus = NluEngine.shared.runtimeStatus
+    @State private var showAuthAlert = false
+    @State private var showConnect = false
+
+    private let placeholderLevels = [2, 3]
 
     var body: some View {
         Form {
-            if commandModels.isEmpty {
-                Text("Командні пакети NLU ще не завантажені")
-                    .foregroundStyle(.secondary)
-            } else {
-                Section {
-                    ForEach(commandModels) { item in
-                        modelRow(item)
-                    }
-                    .onDelete(perform: deleteCommandModels)
-                }
+            commandSection(level: 1, title: "LIGHT")
+            ForEach(placeholderLevels, id: \.self) { level in
+                placeholderSection(level: level)
             }
-            LabeledContent("Стан NLU") {
-                Text(nluRuntimeStatus)
-                    .font(.caption)
-                    .multilineTextAlignment(.trailing)
-            }
-            if models.updateAvailable(for: "command") {
-                Label("На сервері є новіша версія", systemImage: "arrow.down.circle.fill")
-                    .font(.footnote)
-                    .foregroundStyle(.orange)
-            }
+
             if let message = models.lastMessage {
                 Text(message).font(.footnote).foregroundStyle(.secondary)
             }
+
             Section {
-                Button(models.isPulling ? "Завантаження…" : "Оновити з сервера") {
-                    Task {
-                        await models.pull(baseURL: sync.lastHost, token: session.accessToken)
-                        await refreshNlu()
-                    }
-                }
-                .disabled(models.isPulling)
+                Text("Рекомендовано для цього пристрою (коли зʼявиться більше одного рівня).")
             }
         }
         .navigationTitle("Командні моделі")
-        .onAppear {
-            models.reloadInstalled()
-            Task { await refreshNlu() }
-        }
+        .onAppear { models.reloadInstalled() }
         .task {
             await models.refreshRemoteCatalog(baseURL: sync.lastHost, token: session.accessToken)
         }
+        .refreshable {
+            await models.refreshRemoteCatalog(baseURL: sync.lastHost, token: session.accessToken)
+        }
+        .modifier(ModelAuthAlertModifier(isPresented: $showAuthAlert, onSignIn: { showConnect = true }))
+        .sheet(isPresented: $showConnect) {
+            AuthSheetView(session: session, mode: .login, onSuccess: { showConnect = false })
+        }
     }
 
-    private var commandModels: [ModelStore.InstalledModel] {
-        models.installed.filter { $0.kind == "command" }
-    }
-
-    private func modelRow(_ item: ModelStore.InstalledModel) -> some View {
-        LabeledContent {
-            Text(item.kind).font(.caption.monospaced())
-        } label: {
-            HStack(spacing: 6) {
-                Text(item.version)
-                if models.updateAvailable(for: item.kind) {
-                    Image(systemName: "circle.fill")
-                        .font(.system(size: 8))
-                        .foregroundStyle(.orange)
-                        .accessibilityLabel("Доступне оновлення")
+    @ViewBuilder
+    private func commandSection(level: Int, title: String) -> some View {
+        let release = models.latestReleases(kind: "command").first { ($0.level ?? 1) == level }
+        Section(title) {
+            if let release {
+                let active = isActiveRelease(release)
+                ModelReleaseRow(
+                    title: release.version.isEmpty ? release.commandLevelTitle : release.version,
+                    release: release,
+                    models: models,
+                    installed: models.installed(for: release) != nil,
+                    isActive: active,
+                    onDownload: { attemptDownload(release) },
+                    onDelete: { models.delete(release: release) }
+                )
+                if models.installed(for: release) != nil, !active, !models.needsDownload(release) {
+                    Button("Використати") {
+                        Task {
+                            await NluEngine.shared.invalidate()
+                            await NluEngine.shared.refreshRuntime()
+                        }
+                    }
                 }
+            } else if level == 1 {
+                Text("Командні пакети NLU ще не опубліковані на сервері.")
+                    .foregroundStyle(.secondary)
             }
         }
     }
 
-    private func deleteCommandModels(at offsets: IndexSet) {
-        for index in offsets {
-            models.deleteInstalled(commandModels[index])
+    private func placeholderSection(level: Int) -> some View {
+        let title = ModelRelease.placeholderCommand(level: level).commandLevelTitle.uppercased()
+        return Section(title) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(ModelRelease.placeholderCommand(level: level).commandLevelTitle)
+                        .foregroundStyle(.secondary)
+                    Text("Незабаром")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+                Spacer()
+            }
+            .accessibilityElement(children: .combine)
         }
     }
 
-    private func refreshNlu() async {
-        await NluEngine.shared.refreshRuntime()
-        nluRuntimeStatus = NluEngine.shared.runtimeStatus
+    private func isActiveRelease(_ release: ModelRelease) -> Bool {
+        guard let pack = CommandPackLocator.findLatest(
+            root: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("OpenLife/Models", isDirectory: true)
+        ) else { return false }
+        return pack.version == release.version
+    }
+
+    private func attemptDownload(_ release: ModelRelease) {
+        guard session.accessToken != nil else {
+            showAuthAlert = true
+            return
+        }
+        Task {
+            await models.download(release: release, baseURL: sync.lastHost, token: session.accessToken)
+        }
     }
 }

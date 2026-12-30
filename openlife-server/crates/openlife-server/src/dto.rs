@@ -25,6 +25,9 @@ pub struct MetaResponse {
     pub setup_required: bool,
     /// Compatibility field: true once any user exists (there is no admin role).
     pub has_admin: bool,
+    /// Streamable MCP endpoint on this host (for iOS MCP settings).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mcp_url: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

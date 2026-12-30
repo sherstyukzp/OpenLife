@@ -3,6 +3,7 @@ use crate::dto::{HealthResponse, MetaResponse};
 use crate::http::AppError;
 use crate::state::AppState;
 use axum::extract::State;
+use axum::http::HeaderMap;
 use axum::routing::get;
 use axum::{Json, Router};
 use openlife_core::{SERVICE_NAME, VERSION};
@@ -34,7 +35,10 @@ async fn readyz(State(state): State<AppState>) -> Result<Json<HealthResponse>, A
     }))
 }
 
-async fn meta(State(state): State<AppState>) -> Result<Json<MetaResponse>, AppError> {
+async fn meta(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<MetaResponse>, AppError> {
     let has_house = auth::user_count(&state).await? > 0;
     Ok(Json(MetaResponse {
         name: SERVICE_NAME.into(),
@@ -44,5 +48,15 @@ async fn meta(State(state): State<AppState>) -> Result<Json<MetaResponse>, AppEr
         setup_required: !has_house,
         // Kept for existing clients: true once the house has any user.
         has_admin: has_house,
+        mcp_url: mcp_url_from_headers(&headers),
     }))
+}
+
+fn mcp_url_from_headers(headers: &HeaderMap) -> Option<String> {
+    let host = headers.get("host")?.to_str().ok()?;
+    let proto = headers
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("http");
+    Some(format!("{proto}://{host}/v1/mcp"))
 }

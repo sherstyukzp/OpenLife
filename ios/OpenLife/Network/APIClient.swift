@@ -39,6 +39,27 @@ struct APIClient: Sendable {
         try await get(baseURL + "/v1/meta")
     }
 
+    func usersMe(baseURL: String, token: String) async throws -> UserMeResponse {
+        try await get(baseURL + "/v1/users/me", token: token)
+    }
+
+    func listApiKeys(baseURL: String, token: String) async throws -> [ApiKeyListItem] {
+        try await get(baseURL + "/v1/auth/api-keys", token: token)
+    }
+
+    func createApiKey(baseURL: String, token: String, name: String) async throws -> ApiKeyCreatedResponse {
+        try await post(baseURL + "/v1/auth/api-keys", body: ApiKeyCreateRequest(name: name), token: token)
+    }
+
+    func revokeApiKey(baseURL: String, token: String, id: String) async throws {
+        let _: EmptyResponse = try await send(
+            baseURL + "/v1/auth/api-keys/\(id)",
+            method: "DELETE",
+            body: Optional<EmptyBody>.none,
+            token: token
+        )
+    }
+
     func register(
         baseURL: String,
         email: String,
@@ -174,3 +195,4 @@ struct APIClient: Sendable {
 }
 
 private struct EmptyBody: Encodable {}
+private struct EmptyResponse: Decodable {}

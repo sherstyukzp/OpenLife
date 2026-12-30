@@ -10,17 +10,19 @@ struct SettingsView: View {
 
     @State private var showingConnect = false
     @State private var showingServerSetup = false
+    @State private var showingSignOutConfirm = false
+    @State private var accountMe: UserMeResponse?
 
     var body: some View {
         NavigationStack {
             Form {
                 accountSection
+                modelsSection
+                integrationsSection
                 if showServerSection {
                     serverShortcutSection
                 }
-                modelsSection
-                workModeSection
-                integrationsSection
+                developerSection
             }
             .navigationTitle("Налаштування")
             .toolbar {
@@ -31,13 +33,31 @@ struct SettingsView: View {
             }
             .task {
                 await sync.probe(session: session)
-                await llm.refreshLanConfig(baseURL: sync.lastHost, token: session.accessToken)
+                await loadAccount()
             }
             .sheet(isPresented: $showingConnect) {
-                AuthSheetView(session: session, mode: .login, onSuccess: { showingConnect = false })
+                AuthSheetView(session: session, mode: .login, onSuccess: {
+                    showingConnect = false
+                    Task { await loadAccount() }
+                })
             }
             .sheet(isPresented: $showingServerSetup) {
                 ServerSetupSheet(session: session)
+            }
+            .confirmationDialog(
+                "Вийти з облікового запису?",
+                isPresented: $showingSignOutConfirm,
+                titleVisibility: .visible
+            ) {
+                Button("Вийти", role: .destructive) {
+                    session.signOut()
+                    accountMe = nil
+                }
+                Button("Скасувати", role: .cancel) {}
+            } message: {
+                Text(
+                    "Локальні дані на пристрої залишаться. Синхронізація з сервером потребує повторного входу."
+                )
             }
         }
     }
@@ -49,11 +69,18 @@ struct SettingsView: View {
     private var accountSection: some View {
         Section("Обліковий запис") {
             if session.isPaired {
-                Text("Увійшли на домашній сервер.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                Button("Вийти", role: .destructive) { session.signOut() }
-                    .accessibilityIdentifier("signOut")
+                if let accountMe {
+                    Text(accountDisplayName(accountMe))
+                    Text(accountMe.email)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ProgressView()
+                }
+                Button("Вийти", role: .destructive) {
+                    showingSignOutConfirm = true
+                }
+                .accessibilityIdentifier("signOut")
             } else {
                 Text("Локальний режим. Увійдіть або зареєструйтесь, щоб синхронізувати з сервером.")
                     .font(.footnote)
@@ -64,6 +91,23 @@ struct SettingsView: View {
                 .accessibilityIdentifier("openAccountConnect")
             }
         }
+    }
+
+    private func accountDisplayName(_ me: UserMeResponse) -> String {
+        let name = me.displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return name.isEmpty ? me.email : name
+    }
+
+    @MainActor
+    private func loadAccount() async {
+        guard session.isPaired,
+              let host = sync.lastHost,
+              let token = session.accessToken
+        else {
+            accountMe = nil
+            return
+        }
+        accountMe = try? await APIClient().usersMe(baseURL: host, token: token)
     }
 
     private var serverShortcutSection: some View {
@@ -89,12 +133,12 @@ struct SettingsView: View {
         }
     }
 
-    private var workModeSection: some View {
+    private var developerSection: some View {
         Section {
             Toggle("Режим розробника", isOn: $developerMode.isEnabled)
                 .accessibilityIdentifier("developerModeToggle")
         } header: {
-            Text("Режим роботи")
+            Text("Режим розробника")
         } footer: {
             Text("Після відповіді моделі на пристрої запитує, чи результат був правильним — для збору зворотного звʼязку.")
         }
@@ -109,7 +153,7 @@ struct SettingsView: View {
             }
             .accessibilityIdentifier("llmProvidersLink")
             NavigationLink {
-                MCPSettingsView(mcp: mcp)
+                MCPSettingsView(session: session, sync: sync)
             } label: {
                 OpenLifeSettingsRow(icon: "point.3.connected.trianglepath.dotted", title: "MCP", color: .teal)
             }
@@ -118,5 +162,4 @@ struct SettingsView: View {
             Text("ШІ та інтеграції")
         }
     }
-
 }

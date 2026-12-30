@@ -13,6 +13,8 @@ final class ModelStore {
     private(set) var isPulling = false
     private(set) var installed: [InstalledModel] = []
     private(set) var remoteReleases: [ModelRelease] = []
+    /// Per-row download fraction keyed by `ModelRelease.rowID`.
+    private(set) var downloadProgress: [String: Double] = [:]
 
     struct InstalledModel: Codable, Equatable, Identifiable {
         var kind: String
@@ -64,6 +66,65 @@ final class ModelStore {
         return !pending.isEmpty
     }
 
+    func latestReleases(kind: String) -> [ModelRelease] {
+        remoteReleases.filter { $0.kind == kind && $0.latest }
+    }
+
+    func installed(for release: ModelRelease) -> InstalledModel? {
+        installed.first { $0.kind == release.kind && $0.version == release.version }
+    }
+
+    func needsDownload(_ release: ModelRelease) -> Bool {
+        Self.jobs(remote: [release], installed: installed).contains(where: {
+            $0.kind == release.kind && $0.version == release.version
+        })
+    }
+
+    func hasUpdate(_ release: ModelRelease) -> Bool {
+        guard installed(for: release) != nil else { return false }
+        return needsDownload(release)
+    }
+
+    func isDownloading(_ release: ModelRelease) -> Bool {
+        downloadProgress[release.rowID] != nil
+    }
+
+    func downloadProgress(for release: ModelRelease) -> Double? {
+        downloadProgress[release.rowID]
+    }
+
+    /// Fetches and installs one catalog release (per-row Завантажити / Оновити).
+    func download(release: ModelRelease, baseURL: String?, token: String?) async {
+        guard downloadProgress[release.rowID] == nil else { return }
+        guard let baseURL, let token else {
+            lastMessage = "Потрібен вхід"
+            return
+        }
+        let rowID = release.rowID
+        downloadProgress[rowID] = 0
+        defer { downloadProgress[rowID] = nil }
+        do {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            try await install(release, baseURL: baseURL, token: token) { fraction in
+                downloadProgress[rowID] = fraction
+            }
+            if release.kind == "command" {
+                pruneOtherVersions(kind: release.kind, keeping: release.version)
+            }
+            installed = Self.loadInstalled(root: root)
+            await NluEngine.shared.invalidate()
+            await NluEngine.shared.refreshRuntime()
+            lastMessage = nil
+        } catch {
+            lastMessage = error.localizedDescription
+        }
+    }
+
+    func delete(release: ModelRelease) {
+        guard let local = installed(for: release) else { return }
+        deleteInstalled(local)
+    }
+
     func deleteInstalled(_ model: InstalledModel) {
         let folder = root
             .appendingPathComponent(model.kind, isDirectory: true)
@@ -111,7 +172,7 @@ final class ModelStore {
                 return
             }
             for release in pending {
-                try await install(release, baseURL: baseURL, token: token)
+                try await install(release, baseURL: baseURL, token: token, progress: nil)
                 if release.kind == "command" {
                     pruneOtherVersions(kind: release.kind, keeping: release.version)
                 }
@@ -143,13 +204,21 @@ final class ModelStore {
         }
     }
 
-    private func install(_ release: ModelRelease, baseURL: String, token: String) async throws {
+    private func install(
+        _ release: ModelRelease,
+        baseURL: String,
+        token: String,
+        progress: (@MainActor (Double) -> Void)?
+    ) async throws {
         let staging = root.appendingPathComponent("download-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: staging) }
         var hashes: [String: String] = [:]
-        for file in release.files {
+        let fileCount = max(release.files.count, 1)
+        for (index, file) in release.files.enumerated() {
+            progress?(Double(index) / Double(fileCount))
             let temp = try await download(baseURL, file.path, token)
+            progress?(Double(index + 1) / Double(fileCount))
             let sha = try Self.sha256(of: temp)
             guard sha == file.sha256 else {
                 throw APIClientError.http(0, "Контрольна сума \(file.name) не збіглася")

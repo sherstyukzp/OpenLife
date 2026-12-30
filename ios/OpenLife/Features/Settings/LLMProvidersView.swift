@@ -10,81 +10,32 @@ struct LLMProvidersView: View {
     var body: some View {
         Form {
             Section {
-                ForEach(InferenceMode.allCases) { mode in
-                    Button {
-                        llm.setMode(mode)
-                    } label: {
-                        HStack(alignment: .top, spacing: 12) {
-                            Image(systemName: mode.systemImage)
-                                .foregroundStyle(.white)
-                                .frame(width: 30, height: 30)
-                                .background(modeTint(mode))
-                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(mode.title)
-                                    .foregroundStyle(.primary)
-                                Text(mode.subtitle)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if llm.mode == mode {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(.tint)
-                            }
-                        }
-                        .padding(.vertical, 4)
-                    }
-                    .accessibilityIdentifier("llmMode-\(mode.rawValue)")
-                }
-                if llm.mode == .lanSidecar {
-                    LabeledContent("Sidecar") {
-                        Text(lanSidecarLabel)
-                            .font(.caption)
-                            .multilineTextAlignment(.trailing)
-                    }
-                }
-            } header: {
-                Text("Активний режим")
-            } footer: {
-                Text("Один активний режим, без автоперемикання.")
+                Text(
+                    "Додайте API-ключі або локальні OpenAI-сумісні сервери. Ключі лишаються на пристрої."
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             }
-            .headerProminence(.increased)
 
-            if llm.mode == .ownProvider {
-                Section {
+            Section {
+                if llm.profiles.isEmpty {
+                    Text("Постачальників ще немає. Натисніть +, щоб додати.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
                     ForEach(llm.profiles) { profile in
                         Button {
                             editingProfile = profile
                         } label: {
-                            HStack {
-                                OpenLifeSettingsRow(
-                                    icon: "key.fill",
-                                    title: profile.displayName,
-                                    color: .indigo
-                                )
-                                Spacer()
-                                if llm.activeProfileId == profile.id {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .foregroundStyle(.tint)
-                                }
-                            }
+                            providerRow(profile)
                         }
                     }
                     .onDelete(perform: deleteProfiles)
-
-                    Button {
-                        let profile = LLMProviderProfile.makeDefault(kind: .openrouter)
-                        llm.upsertProfile(profile)
-                        llm.setActiveProfile(profile.id)
-                        editingProfile = profile
-                    } label: {
-                        OpenLifeSettingsRow(icon: "plus.circle.fill", title: "Додати постачальника", color: .green)
-                    }
-                    .accessibilityIdentifier("addLLMProvider")
-                } header: {
-                    Text("Постачальники")
                 }
+            } header: {
+                Text("Постачальники")
+            } footer: {
+                Text("Кілька ендпоінтів, один активний у чаті.")
             }
 
             if let error = llm.lastError {
@@ -94,6 +45,23 @@ struct LLMProvidersView: View {
             }
         }
         .navigationTitle("Постачальник LLM")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    ForEach(OwnProviderKind.allCases) { kind in
+                        Button(kind.title) {
+                            let profile = LLMProviderProfile.makeDefault(kind: kind)
+                            llm.upsertProfile(profile)
+                            llm.setActiveProfile(profile.id)
+                            editingProfile = profile
+                        }
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityIdentifier("addLLMProvider")
+            }
+        }
         .sheet(item: $editingProfile) { profile in
             LLMProviderEditorView(
                 llm: llm,
@@ -102,24 +70,34 @@ struct LLMProvidersView: View {
                 profile: profile
             )
         }
-        .task {
-            await llm.refreshLanConfig(baseURL: sync.lastHost, token: session.accessToken)
-        }
     }
 
-    private func modeTint(_ mode: InferenceMode) -> Color {
-        switch mode {
-        case .onDevice: return .blue
-        case .lanSidecar: return .green
-        case .ownProvider: return .purple
-        }
-    }
-
-    private var lanSidecarLabel: String {
-        switch llm.lanConfigEnabled {
-        case true: return "ключ на LAN"
-        case false: return "недоступний"
-        case nil: return "не перевірено"
+  private func providerRow(_ profile: LLMProviderProfile) -> some View {
+        let active = llm.activeProfileId == profile.id && llm.mode == .ownProvider
+        return HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(profile.displayName)
+                    .foregroundStyle(.primary)
+                if !profile.model.isEmpty {
+                    Text(profile.model)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                } else if !profile.baseURL.isEmpty, profile.kind == .custom {
+                    Text(profile.baseURL)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer()
+            if active {
+                Text("Активний")
+                    .font(.caption2.weight(.semibold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    .background(Color.accentColor.opacity(0.15), in: Capsule())
+            }
         }
     }
 
@@ -138,10 +116,17 @@ struct LLMProviderEditorView: View {
     @State var profile: LLMProviderProfile
 
     @Environment(\.dismiss) private var dismiss
+    @State private var showKey = false
 
     var body: some View {
         NavigationStack {
             Form {
+                if llm.hasKey(for: profile) {
+                    Section {
+                        Toggle("Використовувати для чату", isOn: useForChat)
+                    }
+                }
+
                 Section {
                     TextField("Назва", text: $profile.displayName)
                     Picker("Вендор", selection: $profile.kind) {
@@ -149,17 +134,33 @@ struct LLMProviderEditorView: View {
                             Text(kind.title).tag(kind)
                         }
                     }
-                    TextField("Base URL", text: $profile.baseURL)
-                        .textInputAutocapitalization(.never)
-                        .keyboardType(.URL)
-                        .autocorrectionDisabled()
+                    if profile.kind == .custom {
+                        TextField("Base URL", text: $profile.baseURL)
+                            .textInputAutocapitalization(.never)
+                            .keyboardType(.URL)
+                            .autocorrectionDisabled()
+                    }
                     TextField("Модель", text: $profile.model)
                         .textInputAutocapitalization(.never)
                 } header: {
                     Text("Параметри")
                 }
+
                 Section {
-                    SecureField(profile.kind.keyPlaceholder, text: $llm.keyDraft)
+                    Group {
+                        if showKey {
+                            TextField(profile.kind.keyPlaceholder, text: $llm.keyDraft)
+                        } else {
+                            SecureField(profile.kind.keyPlaceholder, text: $llm.keyDraft)
+                        }
+                    }
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    Button {
+                        showKey.toggle()
+                    } label: {
+                        Label(showKey ? "Приховати ключ" : "Показати ключ", systemImage: showKey ? "eye.slash" : "eye")
+                    }
                     if llm.hasKey(for: profile) {
                         Text("Ключ збережено в Keychain")
                             .font(.footnote)
@@ -168,6 +169,7 @@ struct LLMProviderEditorView: View {
                 } header: {
                     Text("Ключ API")
                 }
+
                 Section {
                     Button("Зберегти") {
                         llm.setActiveProfile(profile.id)
@@ -185,14 +187,9 @@ struct LLMProviderEditorView: View {
                             llm.removeOwnKey()
                         }
                     }
-                    Button("Використовувати для чату") {
-                        llm.setActiveProfile(profile.id)
-                        llm.setMode(.ownProvider)
-                        dismiss()
-                    }
                 }
             }
-            .navigationTitle("Постачальник LLM")
+            .navigationTitle(profile.displayName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -203,6 +200,20 @@ struct LLMProviderEditorView: View {
                 llm.setActiveProfile(profile.id)
             }
         }
+    }
+
+    private var useForChat: Binding<Bool> {
+        Binding(
+            get: {
+                llm.mode == .ownProvider && llm.activeProfileId == profile.id
+            },
+            set: { enabled in
+                if enabled {
+                    llm.setActiveProfile(profile.id)
+                    llm.setMode(.ownProvider)
+                }
+            }
+        )
     }
 
     private func pushKeyToHost() async {
